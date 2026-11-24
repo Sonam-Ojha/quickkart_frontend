@@ -72,7 +72,7 @@ export const foodApi = {
   update: (id: number, data: RestaurantPayload) => api.put<{ restaurant: Restaurant }>(`${base}/${id}`, data).then(r => r.data.restaurant),
   /** field 'isOpen' = open right now; default = listed / hidden */
   toggle: (id: number, field: 'isActive' | 'isOpen' = 'isActive') =>
-    api.patch<{ restaurant: Restaurant }>(`${base}/${id}/toggle`, null, { params: { field } }).then(r => r.data.restaurant),
+    api.patch<{ restaurant: Restaurant }>(`${base}/${id}/toggle`, {}, { params: { field } }).then(r => r.data.restaurant),
   remove: (id: number) => api.delete(`${base}/${id}`).then(r => r.data),
 
   menu: (id: number) => api.get<{ categories: MenuCategory[]; items: MenuItem[] }>(`${base}/${id}/menu`).then(r => r.data),

@@ -110,6 +110,7 @@ export default function NotificationBell() {
     <div className="relative" ref={ref}>
       {/* Bell Button */}
       <button
+        aria-label="Notifications"
         onClick={() => { setOpen(o => !o); if (!open) fetch(); }}
         className="relative w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100 transition-colors"
       >
@@ -123,11 +124,12 @@ export default function NotificationBell() {
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute right-0 top-11 w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden"
+        <div role="dialog" aria-label="Notifications"
+             className="absolute right-0 top-11 w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden"
              style={{ maxHeight: '80vh' }}>
 
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+          <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-4 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Bell size={16} className="text-orange-500" />
               <span className="font-inter font-bold text-slate-800 text-sm">Notifications</span>
@@ -148,7 +150,7 @@ export default function NotificationBell() {
                   <Trash2 size={15} />
                 </button>
               )}
-              <button onClick={() => setOpen(false)}
+              <button onClick={() => setOpen(false)} aria-label="Close notifications"
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 transition-colors">
                 <X size={15} />
               </button>
@@ -156,7 +158,8 @@ export default function NotificationBell() {
           </div>
 
           {/* Categories */}
-          <div className="flex gap-1.5 px-3 py-2.5 border-b border-slate-100 overflow-x-auto scrollbar-hide">
+          <div role="group" aria-label="Notification filters"
+               className="flex shrink-0 items-center gap-2 px-4 py-3 border-b border-slate-100 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {CATEGORIES.map(c => (
               <button key={c.key} onClick={() => changeCategory(c.key)}
                 className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-inter font-semibold transition-colors whitespace-nowrap ${
@@ -170,7 +173,7 @@ export default function NotificationBell() {
           </div>
 
           {/* List */}
-          <div className="overflow-y-auto flex-1">
+          <div className="min-h-0 overflow-y-auto flex-1 overscroll-contain">
             {loading ? (
               <div className="flex items-center justify-center py-10">
                 <div className="w-5 h-5 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />

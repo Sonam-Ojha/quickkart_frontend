@@ -264,7 +264,7 @@ export function RestaurantListPage() {
     <div>
       <PageHeader
         title="Restaurants"
-        subtitle={loading ? 'Loading...' : `${restaurants.filter(r => r.isActive).length} live / ${restaurants.length} total`}
+        subtitle={loading ? 'Loading...' : error && restaurants.length === 0 ? 'Restaurant data unavailable' : `${restaurants.filter(r => r.isActive).length} live / ${restaurants.length} total`}
         breadcrumbs={[{ label: 'Home' }, { label: 'Food' }, { label: 'Restaurants' }]}
         action={canEdit && (
           <Button size="sm" onClick={() => setModal({ open: true, restaurant: null })} disabled={stores.length === 0}>
@@ -273,13 +273,13 @@ export function RestaurantListPage() {
         )}
       />
 
-      {!loading && foodStores.length === 0 && (
+      {!loading && !error && foodStores.length === 0 && (
         <div className="flex items-start gap-2 p-3 mb-4 bg-amber-50 border border-amber-100 rounded-xl text-sm text-amber-800">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <span>Food Delivery is off in every area, so customers won't see the Food tab yet. Turn it on for an area in <button className="underline font-medium" onClick={() => navigate('/dark-stores')}>Dark Stores</button>.</span>
         </div>
       )}
-      {error && <div className="flex items-center gap-2 p-3 mb-4 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600"><AlertCircle size={14} />{error}</div>}
+      {error && <div role="alert" className="flex items-center gap-2 p-3 mb-4 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600"><AlertCircle size={14} className="shrink-0" /><span className="flex-1">{error === 'read ECONNRESET' ? 'The database connection was interrupted. Please retry loading.' : error}</span><Button size="sm" variant="outline" onClick={load} disabled={loading}>Retry loading</Button></div>}
 
       {stores.length > 1 && (
         <div className="flex gap-2 mb-4 flex-wrap">
@@ -294,7 +294,7 @@ export function RestaurantListPage() {
 
       {loading ? (
         <div className="flex items-center justify-center py-20 text-slate-400"><Loader2 size={24} className="animate-spin mr-2" /> Loading restaurants...</div>
-      ) : shown.length === 0 ? (
+      ) : error && shown.length === 0 ? null : shown.length === 0 ? (
         <div className="text-center py-20 text-slate-400">
           <UtensilsCrossed size={40} className="mx-auto mb-3 text-slate-200" />
           <p className="font-medium">No restaurants yet</p>
