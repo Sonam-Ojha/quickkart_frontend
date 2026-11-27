@@ -45,7 +45,13 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Payments',      href: '/payments',        icon: 'CreditCard',      permission: 'payments.view' },
   { label: 'Wallet',        href: '/wallet',          icon: 'Wallet',          permission: 'wallet.view' },
   { label: 'Notifications', href: '/notifications',   icon: 'Bell',            permission: 'notifications.view' },
-  { label: 'Reports',       href: '/reports',         icon: 'BarChart2',       permission: 'reports.view' },
+  {
+    label: 'Reports', href: '#reports', icon: 'BarChart2', permission: 'reports.view',
+    children: [
+      { label: 'Sales Report', href: '/reports',          icon: 'TrendingUp' },
+      { label: 'OTP Logs',     href: '/reports/otp-logs', icon: 'MessageSquare' },
+    ],
+  },
   { label: 'Admin Users',   href: '/admin-users',     icon: 'Shield',          permission: 'admin_users.view' },
   {
     label: 'Settings', href: '#settings', icon: 'Settings', permission: 'settings.view',

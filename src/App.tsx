@@ -39,6 +39,7 @@ const InventoryPage         = lazy(() => import('./features/inventory/InventoryP
 const PaymentListPage       = lazy(() => import('./features/payments/PaymentListPage').then(m => ({ default: m.PaymentListPage })));
 const NotificationComposer  = lazy(() => import('./features/notifications/NotificationComposer').then(m => ({ default: m.NotificationComposer })));
 const ReportsPage           = lazy(() => import('./features/reports/ReportsPage').then(m => ({ default: m.ReportsPage })));
+const OtpLogsPage           = lazy(() => import('./features/reports/OtpLogsPage').then(m => ({ default: m.OtpLogsPage })));
 const AdminUserListPage     = lazy(() => import('./features/admin-users/AdminUserListPage').then(m => ({ default: m.AdminUserListPage })));
 const SettingsPage          = lazy(() => import('./features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ProfilePage           = lazy(() => import('./features/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -150,6 +151,7 @@ export default function App() {
 
                 <Route element={<ProtectedRoute permission="reports.view" />}>
                   <Route path="reports" element={<ReportsPage />} />
+                  <Route path="reports/otp-logs" element={<OtpLogsPage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute permission="admin_users.view" />}>
