@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
 import { cn } from '../../lib/utils';
 import NotificationBell from '../ui/NotificationBell';
+import { OrderAlerts } from './OrderAlerts';
 
 const roleLabels: Record<string, string> = {
   super_admin: 'Super Admin',
@@ -43,6 +44,9 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2 ml-auto">
+        {/* New-order sound + pop-up cards */}
+        <OrderAlerts />
+
         {/* Notifications */}
         <NotificationBell />
 

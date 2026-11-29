@@ -5,17 +5,19 @@ export interface SupportMessage {
   senderId: number; message: string; createdAt: string;
 }
 
+export type SupportStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+
 export interface SupportTicket {
   id: number;
   subject?: string | null;
-  category: string; status: 'open' | 'in_progress' | 'resolved';
+  category: string; status: SupportStatus;
   created_at: string;
   customer?: { id: number; name: string; email: string; mobile: string | null };
   order?:    { id: number; total: number; status: string } | null;
   messages?: SupportMessage[];
 }
 
-export interface SupportStats { total: number; open: number; in_progress: number; resolved: number; }
+export interface SupportStats { total: number; open: number; in_progress: number; resolved: number; closed: number; }
 
 export const supportApi = {
   getStats:     () => api.get<SupportStats>('/api/admin/support/stats').then(r => r.data),

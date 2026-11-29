@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Save, Loader2, AlertCircle, CheckCircle2, Plus, Trash2,
-  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound,
+  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { OrderSoundSettingsPanel } from '../orders/orderSound';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -37,7 +39,11 @@ const TABS = [
   { id: 'why',      label: 'Why Choose Us',     desc: 'Trust badges shown on product pages',  Icon: Sparkles    },
   { id: 'service',  label: 'Service Hours',     desc: 'Operational hours & availability',     Icon: Clock       },
   { id: 'otp',      label: 'Show OTP',          desc: 'Control OTP visibility per platform',  Icon: KeyRound    },
+  { id: 'sound',    label: 'Order Sound',       desc: 'Tone, volume & ringing for new orders', Icon: BellRing   },
 ] as const;
+
+// Tabs with their own UI instead of the plain field grid.
+const CUSTOM_TABS: readonly string[] = ['why', 'service', 'charges', 'otp', 'sound'];
 
 type TabId = (typeof TABS)[number]['id'];
 
@@ -53,7 +59,7 @@ interface Field {
   computeHint?: (v: string) => string | null;
 }
 
-const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp'>, Field[]> = {
+const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp' | 'sound'>, Field[]> = {
   branding: [
     { key: 'footer_tagline',  label: 'Brand Tagline',    type: 'text', full: true, hint: 'Shown below the logo in footer' },
     { key: 'company_address', label: 'Company Address',   type: 'text', full: true, hint: 'City, State shown in footer contact block' },
@@ -323,7 +329,15 @@ function SettingsSkeleton() {
 
 // ── Main page ───────────────────────────────────────────────────────────────
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<TabId>('branding');
+  // ?tab=sound opens a tab directly (the topbar sound button links here).
+  const [params, setParams] = useSearchParams();
+  const fromUrl = TABS.find(t => t.id === params.get('tab'))?.id;
+  const [activeTab, setActiveTabState] = useState<TabId>(fromUrl ?? 'branding');
+  useEffect(() => { if (fromUrl) setActiveTabState(fromUrl); }, [fromUrl]);
+  const setActiveTab = (id: TabId) => {
+    setActiveTabState(id);
+    setParams(id === 'branding' ? {} : { tab: id }, { replace: true });
+  };
   const [values, setValues]       = useState<Settings>({});
   const [whyItems, setWhyItems]   = useState<WhyItem[]>(DEFAULT_WHY);
   const [shifts, setShifts]       = useState<Shift[]>(DEFAULT_SHIFTS);
@@ -423,7 +437,7 @@ export function SettingsPage() {
   };
 
   const activeMeta = TABS.find(t => t.id === activeTab)!;
-  const fields = (activeTab === 'why' || activeTab === 'service' || activeTab === 'charges' || activeTab === 'otp') ? [] : GROUPS[activeTab as keyof typeof GROUPS];
+  const fields = CUSTOM_TABS.includes(activeTab) ? [] : GROUPS[activeTab as keyof typeof GROUPS];
   const visibleWhy = whyItems.filter(i => i.title.trim() || i.desc.trim());
 
   // Service Hours derived state
@@ -522,7 +536,7 @@ export function SettingsPage() {
               <div className="p-4 sm:p-6">
 
                 {/* Field grid */}
-                {activeTab !== 'why' && activeTab !== 'service' && activeTab !== 'charges' && activeTab !== 'otp' && (
+                {!CUSTOM_TABS.includes(activeTab) && (
                   <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
                     {fields.map((field: Field) => (
                       <FieldRow
@@ -745,6 +759,9 @@ export function SettingsPage() {
                     </div>
                   </div>
                 )}
+
+                {/* ── Order Sound (this browser only, saves instantly) ── */}
+                {activeTab === 'sound' && <OrderSoundSettingsPanel />}
 
                 {/* ── Show OTP ── */}
                 {activeTab === 'otp' && (
