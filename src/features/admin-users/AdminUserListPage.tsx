@@ -7,6 +7,7 @@ import { Input } from '../../components/ui/input';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { InviteAdminModal } from './InviteAdminModal';
 import { EditAdminModal } from './EditAdminModal';
+import { RestaurantAdminsTable } from './RestaurantAdminsTable';
 import { adminUsersApi, AdminUser } from './api';
 
 const ROLES = ['super_admin', 'ops_manager', 'catalog_mgr', 'marketing', 'support', 'finance'];
@@ -202,6 +203,8 @@ export function AdminUserListPage() {
           </table>
         </div>
       </div>
+
+      <RestaurantAdminsTable />
 
       <InviteAdminModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
       <EditAdminModal admin={editAdmin} onClose={() => setEditAdmin(null)} />

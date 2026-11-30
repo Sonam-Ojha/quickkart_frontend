@@ -61,6 +61,8 @@ export interface RestaurantStaff {
   isActive: boolean;
   lastLoginAt: string | null;
   created_at: string;
+  /** Only filled by allStaff(). */
+  restaurant?: { id: number; name: string };
 }
 
 const base = '/api/admin/food/restaurants';
@@ -89,6 +91,7 @@ export const foodApi = {
     api.patch<{ item: MenuItem }>(`${base}/${id}/menu-items/${itemId}/toggle`).then(r => r.data.item),
   removeItem: (id: number, itemId: number) => api.delete(`${base}/${id}/menu-items/${itemId}`).then(r => r.data),
 
+  allStaff: () => api.get<{ staff: RestaurantStaff[] }>('/api/admin/food/staff').then(r => r.data.staff),
   staff: (id: number) => api.get<{ staff: RestaurantStaff[] }>(`${base}/${id}/staff`).then(r => r.data.staff),
   createStaff: (id: number, data: { name: string; mobile: string; password: string }) =>
     api.post<{ staff: RestaurantStaff }>(`${base}/${id}/staff`, data).then(r => r.data.staff),

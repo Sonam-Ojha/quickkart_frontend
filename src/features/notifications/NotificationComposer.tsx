@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import {
   Bell, Send, Clock, Signal, Wifi, BatteryFull, Lock, Flashlight, Camera,
-  Menu, Search, Star, Pencil, Mic, ChevronRight,
+  Star, Mic, ChevronRight, ChevronLeft,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { BroadcastLog } from './BroadcastLog';
+import { RecipientPicker } from './RecipientPicker';
 import api from '../../lib/api';
 
 type Channel = 'push' | 'email' | 'sms';
@@ -126,55 +128,58 @@ function PushPreview({ title, body }: { title: string; body: string }) {
 }
 
 // ── Email — Gmail inbox app ───────────────────────────────────────────────────
-function EmailPreview({ title, body }: { title: string; body: string }) {
+// Shows the opened mail, laid out like mail.service.js renders it, so the
+// preview is what the customer actually receives — not just an inbox row.
+function EmailPreview({ title, body, ctaUrl }: { title: string; body: string; ctaUrl?: string }) {
+  const paragraphs = body.split(/\n{2,}/).filter(Boolean);
   return (
     <PhoneFrame statusBarClass="text-black" background={{ backgroundColor: '#ffffff' }}>
-      {/* Gmail top bar */}
-      <div className="relative z-10 flex items-center gap-3 px-4 pt-3 pb-3">
-        <Menu size={18} className="text-slate-600" />
-        <div className="flex-1 h-8 rounded-full bg-slate-100 flex items-center px-3 gap-2 text-slate-400 text-[11px]">
-          <Search size={12} /> Search in mail
-        </div>
-        <div className="w-7 h-7 rounded-full bg-slate-300 shrink-0" />
+      {/* Gmail top bar — opened message */}
+      <div className="relative z-10 flex items-center gap-3 px-4 pt-3 pb-2.5 border-b border-slate-100">
+        <ChevronLeft size={18} className="text-slate-600 shrink-0" />
+        <span className="flex-1 text-[12px] font-semibold text-slate-700 truncate">
+          {title || 'Notification title'}
+        </span>
+        <Star size={15} className="text-slate-300 shrink-0" />
       </div>
 
-      {/* Inbox list */}
-      <div className="relative z-10 flex-1 overflow-hidden">
-        {/* Our notification — unread row */}
-        <div className="flex items-start gap-2.5 px-4 py-3 bg-white">
-          <div className="w-9 h-9 rounded-full bg-[#EA580C] flex items-center justify-center text-white text-xs font-bold shrink-0">J</div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-black text-[13px] font-bold truncate">Jhatpats</span>
-              <span className="text-slate-400 text-[10px] shrink-0">9:41 AM</span>
-            </div>
-            {(title || body) ? (
-              <>
-                <div className="text-black text-[12px] font-semibold truncate">{title || 'Notification title'}</div>
-                {body && <div className="text-slate-500 text-[12px] truncate">{body}</div>}
-              </>
-            ) : (
-              <div className="text-slate-300 text-[12px] mt-0.5">Preview appears here</div>
-            )}
-          </div>
-          <Star size={14} className="text-slate-300 mt-0.5 shrink-0" />
+      {/* Sender row */}
+      <div className="relative z-10 flex items-center gap-2.5 px-4 py-2.5">
+        <div className="w-8 h-8 rounded-full bg-[#EA580C] flex items-center justify-center text-white text-[11px] font-bold shrink-0">J</div>
+        <div className="flex-1 min-w-0">
+          <div className="text-black text-[12px] font-bold truncate">Jhatpats</div>
+          <div className="text-slate-400 text-[10px] truncate">to me · 9:41 AM</div>
         </div>
-
-        {/* Faux muted rows for inbox depth */}
-        {[0, 1, 2].map(i => (
-          <div key={i} className="flex items-start gap-2.5 px-4 py-3 border-t border-slate-100 opacity-40">
-            <div className="w-9 h-9 rounded-full bg-slate-200 shrink-0" />
-            <div className="flex-1 min-w-0 space-y-1.5 pt-0.5">
-              <div className="h-2 w-20 bg-slate-200 rounded" />
-              <div className="h-2 w-32 bg-slate-100 rounded" />
-            </div>
-          </div>
-        ))}
       </div>
 
-      {/* Compose FAB */}
-      <div className="absolute bottom-9 right-4 z-10 w-12 h-12 rounded-full bg-[#EA580C] shadow-lg flex items-center justify-center">
-        <Pencil size={18} className="text-white" />
+      {/* The mail body */}
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 pb-6">
+        <div className="bg-white rounded-lg border border-slate-100 p-3.5">
+          <p className="text-[13px] font-extrabold mb-2.5">
+            <span className="text-[#EA580C]">jhat</span><span className="text-[#0F766E]">pats</span>
+          </p>
+          {(title || body) ? (
+            <>
+              {title && <p className="text-[12px] font-bold text-slate-900 leading-snug mb-2">{title}</p>}
+              {paragraphs.map((p, i) => (
+                <p key={i} className="text-[11px] text-slate-600 leading-relaxed mb-2 whitespace-pre-wrap break-words">{p}</p>
+              ))}
+              {ctaUrl && (
+                <div className="inline-block mt-1.5 bg-[#EA580C] text-white text-[10px] font-bold px-3.5 py-2 rounded-md">
+                  Open Jhatpats
+                </div>
+              )}
+              <div className="border-t border-slate-100 mt-3 pt-2">
+                <p className="text-[8px] text-slate-400 leading-relaxed">
+                  You are receiving this because you have a Jhatpats account.<br />
+                  Jhatpats · Faridabad, Haryana · info@jhatpats.com
+                </p>
+              </div>
+            </>
+          ) : (
+            <p className="text-[11px] text-slate-300">Preview appears here</p>
+          )}
+        </div>
       </div>
 
       {/* Home indicator */}
@@ -249,6 +254,12 @@ export function NotificationComposer() {
   const [channel, setChannel]     = useState<Channel>('push');
   const [sending, setSending]     = useState(false);
   const [result, setResult]       = useState<string | null>(null);
+  const [deepLink, setDeepLink]   = useState('');
+  // Hand-picked people, used when segment is 'custom'.
+  const [picked, setPicked]       = useState<number[]>([]);
+  const noOnePicked = segment === 'custom' && picked.length === 0;
+  // Bumped after every send so the log below reloads itself.
+  const [logKey, setLogKey]       = useState(0);
 
   // scheduling
   const [scheduled, setScheduled]   = useState(false);
@@ -261,18 +272,29 @@ export function NotificationComposer() {
     setActiveDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
 
   const handleSend = async () => {
-    if (!title || !body || sending) return;
+    if (!title || !body || sending || noOnePicked) return;
     setSending(true);
     setResult(null);
     try {
-      const payload: Record<string, unknown> = { title, body, segment };
+      const payload: Record<string, unknown> = { title, body, segment, channel };
+      if (segment === 'custom') payload.userIds = picked;
+      if (deepLink.trim()) payload.deepLink = deepLink.trim();
       if (scheduled) {
         payload.schedule = { fromDate, toDate, time: sendTime, days: activeDays };
       }
       const res = await api.post('/api/admin/notifications/send', payload);
-      setResult(`✅ Sent to ${res.data.sent} users`);
+      const what = channel === 'email' ? 'emails' : 'notifications';
+      setResult(res.data.scheduled
+        ? `🕑 Scheduled for ${res.data.total} customers`
+        : segment === 'custom' && res.data.sent > 0 && res.data.total < picked.length
+          ? `✅ ${res.data.sent} ${what} sent · ${picked.length - res.data.total} picked customers have no ${channel === 'email' ? 'email' : 'app'} and were skipped`
+        : res.data.sent === 0
+          ? `❌ ${res.data.message ?? `No ${what} went out`}`
+          : `✅ ${res.data.sent} of ${res.data.total} ${what} sent`);
       setTitle('');
       setBody('');
+      setDeepLink('');
+      setLogKey(k => k + 1);
     } catch (err: any) {
       setResult(`❌ ${err?.response?.data?.message ?? 'Failed to send'}`);
     } finally {
@@ -306,15 +328,23 @@ export function NotificationComposer() {
                   onChange={e => setBody(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-transparent resize-none placeholder:text-slate-400"
                 />
-                <div className="text-xs text-slate-400 mt-1">{body.length}/160 characters</div>
+                {/* 160 is the push/SMS limit — an email body has no such cap. */}
+                {channel === 'email' ? (
+                  <div className="text-xs text-slate-400 mt-1">{body.length} characters · blank line starts a new paragraph</div>
+                ) : (
+                  <div className={`text-xs mt-1 ${body.length > 160 ? 'text-amber-600' : 'text-slate-400'}`}>
+                    {body.length}/160 characters{body.length > 160 ? ' · phones will cut this short' : ''}
+                  </div>
+                )}
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Target Segment</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Send To</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
                     { value: 'all',      label: 'All Users' },
                     { value: 'active',   label: 'Active (7d)' },
                     { value: 'inactive', label: 'Inactive' },
+                    { value: 'custom',   label: 'Choose customers' },
                   ].map(s => (
                     <button
                       key={s.value}
@@ -327,10 +357,13 @@ export function NotificationComposer() {
                     </button>
                   ))}
                 </div>
+                {segment === 'custom' && (
+                  <RecipientPicker channel={channel} selected={picked} onChange={setPicked} />
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Deep Link (optional)</label>
-                <Input placeholder="jhatpats://offers/..." />
+                <Input placeholder="jhatpats://offers/..." value={deepLink} onChange={e => setDeepLink(e.target.value)} />
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -395,7 +428,7 @@ export function NotificationComposer() {
             </div>
           </div>
           {result && (
-            <div className={`text-sm px-3 py-2 rounded-lg ${result.startsWith('✅') ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+            <div className={`text-sm px-3 py-2 rounded-lg ${result.startsWith('❌') ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
               {result}
             </div>
           )}
@@ -403,10 +436,29 @@ export function NotificationComposer() {
             <Button variant="outline" className="flex-1">
               <Clock size={14} /> Save Draft
             </Button>
-            <Button className="flex-1" disabled={!title || !body || sending} onClick={handleSend}>
-              <Send size={14} /> {sending ? 'Sending...' : 'Send Now'}
+            <Button className="flex-1" disabled={!title || !body || sending || channel === 'sms' || noOnePicked} onClick={handleSend}>
+              <Send size={14} />
+              {sending ? 'Sending...'
+                : channel === 'sms' ? 'SMS not available'
+                : noOnePicked ? 'Pick customers first'
+                : scheduled ? 'Schedule'
+                : channel === 'email' ? 'Send Email' : 'Send Now'}
             </Button>
           </div>
+
+          {channel === 'sms' && (
+            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+              SMS is preview only. In India every marketing SMS needs its own DLT-registered
+              template, so it cannot be sent from a free-text box like this one.
+            </p>
+          )}
+          {channel === 'email' && (
+            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+              Goes to customers who have an email on their account — one mail each, nobody sees another address.
+            </p>
+          )}
+
+          <BroadcastLog refreshKey={logKey} />
         </div>
 
         {/* Preview */}
@@ -434,7 +486,7 @@ export function NotificationComposer() {
             </div>
 
             {channel === 'push'  && <PushPreview  title={title} body={body} />}
-            {channel === 'email' && <EmailPreview title={title} body={body} />}
+            {channel === 'email' && <EmailPreview title={title} body={body} ctaUrl={deepLink.trim() || undefined} />}
             {channel === 'sms'   && <SmsPreview   title={title} body={body} />}
           </div>
         </div>

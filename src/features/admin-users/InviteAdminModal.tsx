@@ -2,10 +2,16 @@ import React, { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X, Copy, Check, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminUsersApi, InvitePayload } from './api';
+import { foodApi } from '../food/api';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+
+export const RESTAURANT_ADMIN = 'restaurant_admin';
+
+// Partner login form: restaurant + mobile instead of an email.
+type FormValues = InvitePayload & { restaurantId?: string; mobile?: string };
 
 const ROLES = [
   { value: 'super_admin', label: 'Super Admin' },
@@ -14,6 +20,9 @@ const ROLES = [
   { value: 'marketing',   label: 'Marketing' },
   { value: 'support',     label: 'Support' },
   { value: 'finance',     label: 'Finance' },
+  // Not a users-table role: creates a partner login (restaurant_staff) that
+  // can run only the restaurant picked below.
+  { value: RESTAURANT_ADMIN, label: 'Restaurant Admin' },
 ];
 
 interface Props {
@@ -27,9 +36,37 @@ export function InviteAdminModal({ open, onClose }: Props) {
   const [copied, setCopied] = useState(false);
   const [showPass, setShowPass] = useState(false);
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<InvitePayload>({
+  // Set when a restaurant login was made — shown on the success screen.
+  const [partnerDone, setPartnerDone] = useState<{ restaurant: string; mobile: string; password: string } | null>(null);
+
+  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<FormValues>({
     defaultValues: { role: 'support' },
   });
+  const isPartner = watch('role') === RESTAURANT_ADMIN;
+
+  const restaurants = useQuery({
+    queryKey: ['food-restaurants'],
+    queryFn: foodApi.list,
+    enabled: open && isPartner,
+  });
+
+  const partner = useMutation({
+    mutationFn: (d: FormValues) =>
+      foodApi.createStaff(Number(d.restaurantId), { name: d.name, mobile: d.mobile ?? '', password: d.password }),
+    onSuccess: (staff, d) => {
+      qc.invalidateQueries({ queryKey: ['restaurant-staff-all'] });
+      const r = restaurants.data?.find(x => x.id === Number(d.restaurantId));
+      setPartnerDone({ restaurant: r?.name ?? 'Restaurant', mobile: staff.mobile, password: d.password });
+    },
+  });
+  const onSubmit = (d: FormValues) => {
+    if (isPartner) {
+      partner.mutate(d);
+    } else {
+      const { restaurantId: _r, mobile: _m, ...payload } = d;
+      invite.mutate(payload);
+    }
+  };
 
   const invite = useMutation({
     mutationFn: adminUsersApi.invite,
@@ -39,17 +76,24 @@ export function InviteAdminModal({ open, onClose }: Props) {
     },
   });
 
+  const active = isPartner ? partner : invite;
+
   const handleClose = () => {
     reset();
     setTempPassword(null);
+    setPartnerDone(null);
+    partner.reset();
     setCopied(false);
     invite.reset();
     onClose();
   };
 
   const copy = () => {
-    if (!tempPassword) return;
-    navigator.clipboard.writeText(tempPassword);
+    const text = partnerDone
+      ? `Jhatpats restaurant login\n${window.location.origin}/login\nMobile: ${partnerDone.mobile}\nPassword: ${partnerDone.password}`
+      : tempPassword;
+    if (!text) return;
+    navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -76,8 +120,32 @@ export function InviteAdminModal({ open, onClose }: Props) {
             </button>
           </div>
 
-          {/* Success state — show temp password */}
-          {tempPassword ? (
+          {/* Success — restaurant login made */}
+          {partnerDone ? (
+            <div className="space-y-4">
+              <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">
+                <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-2">
+                  <Check size={18} className="text-green-600" />
+                </div>
+                <p className="text-sm font-semibold text-green-800 mb-0.5">{partnerDone.restaurant} ka admin ban gaya</p>
+                <p className="text-xs text-green-600">Ye details restaurant wale ko WhatsApp kar do</p>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm space-y-1.5">
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Login link</span><span className="font-medium text-slate-800 truncate">{window.location.origin}/login</span></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Mobile</span><span className="font-mono text-slate-800">{partnerDone.mobile}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Password</span><span className="font-mono text-slate-800">{partnerDone.password}</span></div>
+              </div>
+              <p className="text-xs text-slate-400">Ye sirf apne restaurant ke orders, menu aur kamai dekh payenge — baaki admin panel nahi.</p>
+
+              <div className="flex gap-2">
+                <Button onClick={copy} variant="outline" className="flex-1">
+                  {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy details</>}
+                </Button>
+                <Button onClick={handleClose} className="flex-1">Done</Button>
+              </div>
+            </div>
+          ) : tempPassword ? (
             <div className="space-y-4">
               <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">
                 <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-2">
@@ -106,7 +174,18 @@ export function InviteAdminModal({ open, onClose }: Props) {
               <Button onClick={handleClose} className="w-full" variant="outline">Done</Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit((data) => invite.mutate(data))} className="space-y-4">
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div>
+                <label className="text-xs font-medium text-slate-600 mb-1.5 block">Role *</label>
+                <select
+                  {...register('role', { required: true })}
+                  className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-transparent"
+                >
+                  {ROLES.map(r => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1.5 block">Full Name *</label>
                 <Input
@@ -116,6 +195,40 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name.message}</p>}
               </div>
 
+              {isPartner ? (
+                <>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600 mb-1.5 block">Restaurant *</label>
+                    <select
+                      {...register('restaurantId', { required: 'Pick the restaurant' })}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-transparent"
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        {restaurants.isLoading ? 'Loading restaurants…' : 'Choose restaurant'}
+                      </option>
+                      {restaurants.data?.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </select>
+                    {restaurants.data?.length === 0 && (
+                      <p className="text-xs text-amber-600 mt-1">Abhi koi restaurant nahi hai — pehle Food → Restaurants me jodo.</p>
+                    )}
+                    {errors.restaurantId && <p className="text-xs text-red-500 mt-1">{errors.restaurantId.message}</p>}
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600 mb-1.5 block">Mobile Number *</label>
+                    <Input
+                      inputMode="tel"
+                      placeholder="98xxxxxxxx"
+                      {...register('mobile', {
+                        required: 'Mobile is required',
+                        validate: v => /^[6-9]\d{9}$/.test(String(v ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')) || 'Enter a valid 10-digit mobile',
+                      })}
+                    />
+                    <p className="text-xs text-slate-400 mt-1">Restaurant wala isi number aur password se login karega</p>
+                    {errors.mobile && <p className="text-xs text-red-500 mt-1">{errors.mobile.message}</p>}
+                  </div>
+                </>
+              ) : (
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1.5 block">Email Address *</label>
                 <Input
@@ -128,6 +241,7 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 />
                 {errors.email && <p className="text-xs text-red-500 mt-1">{errors.email.message}</p>}
               </div>
+              )}
 
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1.5 block">Password *</label>
@@ -151,21 +265,10 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 {errors.password && <p className="text-xs text-red-500 mt-1">{(errors.password as any).message}</p>}
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-slate-600 mb-1.5 block">Role *</label>
-                <select
-                  {...register('role', { required: true })}
-                  className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-transparent"
-                >
-                  {ROLES.map(r => (
-                    <option key={r.value} value={r.value}>{r.label}</option>
-                  ))}
-                </select>
-              </div>
 
-              {invite.isError && (
+              {active.isError && (
                 <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  {(invite.error as any)?.response?.data?.message || 'Something went wrong'}
+                  {(active.error as any)?.response?.data?.message || 'Something went wrong'}
                 </p>
               )}
 
@@ -173,8 +276,8 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 <Button type="button" variant="outline" className="flex-1" onClick={handleClose}>
                   Cancel
                 </Button>
-                <Button type="submit" className="flex-1" disabled={invite.isPending}>
-                  {invite.isPending ? 'Inviting...' : 'Send Invite'}
+                <Button type="submit" className="flex-1" disabled={active.isPending}>
+                  {active.isPending ? 'Creating...' : isPartner ? 'Create Login' : 'Send Invite'}
                 </Button>
               </div>
             </form>
