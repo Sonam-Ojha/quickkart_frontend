@@ -560,14 +560,14 @@ export function SettingsPage() {
                       thresholdLabel="Free above (₹)" values={values} set={set} alwaysOn />
 
                     {[
-                      { key: 'platform_fee',  label: 'Platform Fee',   meaning: 'App maintenance aur operations' },
-                      { key: 'handling_fee',  label: 'Handling Fee',   meaning: 'Product picking, packing aur handling' },
-                      { key: 'small_cart',    label: 'Small Cart Fee', meaning: 'Order amount minimum se kam hone par', thresholdKey: 'charge_small_cart_threshold', thresholdLabel: 'Apply below (₹)' },
-                      { key: 'distance_fee',  label: 'Distance Fee',   meaning: 'Extra distance ke according' },
-                      { key: 'rain_fee',      label: 'Rain Fee',       meaning: 'Baarish ke time additional charge' },
-                      { key: 'surge_fee',     label: 'Surge Fee',      meaning: 'High demand ya peak hours mein' },
-                      { key: 'late_night',    label: 'Late Night Fee', meaning: 'Raat mein delivery ke liye' },
-                      { key: 'packaging_fee', label: 'Packaging Fee',  meaning: 'Special packaging ka charge' },
+                      { key: 'platform_fee',  label: 'Platform Fee',   meaning: 'App maintenance and operations' },
+                      { key: 'handling_fee',  label: 'Handling Fee',   meaning: 'Product picking, packing and handling' },
+                      { key: 'small_cart',    label: 'Small Cart Fee', meaning: 'When the order amount is below the minimum', thresholdKey: 'charge_small_cart_threshold', thresholdLabel: 'Apply below (₹)' },
+                      { key: 'distance_fee',  label: 'Distance Fee',   meaning: 'Based on extra distance' },
+                      { key: 'rain_fee',      label: 'Rain Fee',       meaning: 'Additional charge during rain' },
+                      { key: 'surge_fee',     label: 'Surge Fee',      meaning: 'During high demand or peak hours' },
+                      { key: 'late_night',    label: 'Late Night Fee', meaning: 'For late-night deliveries' },
+                      { key: 'packaging_fee', label: 'Packaging Fee',  meaning: 'Charge for special packaging' },
                       { key: 'cod_fee',       label: 'COD Fee',        meaning: 'Cash on Delivery handling charge' },
                     ].map(c => (
                       <ChargeRow key={c.key} label={c.label} meaning={c.meaning}

@@ -88,11 +88,11 @@ function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onCl
               ))}
             </div>
             <div className="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
-              {form.radius && form.radius <= 3  && '🏘️ Sirf aas-paas ki colony tak — chhote mohalle ke liye'}
-              {form.radius && form.radius === 5  && '🏙️ Nearby areas tak — ek-do sector cover hoga'}
-              {form.radius && form.radius === 10 && '🗺️ Pura sheher ka zyaada-tar hissa cover hoga (recommended)'}
-              {form.radius && form.radius === 15 && '📍 Bade sheher + surrounding areas cover honge'}
-              {form.radius && form.radius === 20 && '🚀 Bahut bada area — poora district ya multiple cities'}
+              {form.radius && form.radius <= 3  && '🏘️ Nearby colony only — for a small neighbourhood'}
+              {form.radius && form.radius === 5  && '🏙️ Nearby areas — covers a sector or two'}
+              {form.radius && form.radius === 10 && '🗺️ Covers most of the city (recommended)'}
+              {form.radius && form.radius === 15 && '📍 Covers a large city plus surrounding areas'}
+              {form.radius && form.radius === 20 && '🚀 Very large area — a whole district or multiple cities'}
             </div>
           </div>
           <label className="flex items-center gap-2 cursor-pointer">

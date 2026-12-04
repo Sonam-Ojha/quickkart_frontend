@@ -32,7 +32,7 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name || !form.mobile || !form.storeId) { setError('Name, mobile and store are required'); return; }
-    if ((form.serviceLat == null) !== (form.serviceLng == null)) { setError('Service area ke liye latitude aur longitude dono bharo'); return; }
+    if ((form.serviceLat == null) !== (form.serviceLng == null)) { setError('Enter both latitude and longitude for the service area'); return; }
     setSaving(true); setError('');
     try {
       rider ? await riderApi.update(rider.id, form) : await riderApi.create(form);
@@ -71,7 +71,7 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
           </div>
           <div>
             <label className="text-xs font-medium text-slate-600 mb-1 block">
-              Service Area (rider ko kin stores ke orders milenge?)
+              Service Area (which stores' orders will this rider get?)
             </label>
             <div className="grid grid-cols-2 gap-3 mb-2">
               <Input type="number" step="any" value={form.serviceLat ?? ''} onChange={e => set('serviceLat', e.target.value ? Number(e.target.value) : null)} placeholder="Latitude e.g. 28.6139" />
@@ -95,8 +95,8 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
             </div>
             <div className="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
               {form.serviceLat != null && form.serviceLng != null
-                ? `📍 Is point se ${form.serviceRadius} km ke andar jo bhi store hai, uske orders is rider ko jayenge`
-                : '🏪 Area set nahi hai — rider ko sirf upar chune gaye store ke orders milenge'}
+                ? `📍 Orders from any store within ${form.serviceRadius} km of this point will go to this rider`
+                : '🏪 No area set — the rider will only get orders from the stores selected above'}
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

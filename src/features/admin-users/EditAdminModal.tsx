@@ -83,7 +83,7 @@ export function EditAdminModal({ admin, onClose }: Props) {
             <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3">
               <div>
                 <p className="text-sm font-medium text-slate-700">Account Status</p>
-                <p className="text-xs text-slate-400">{isActive ? 'Admin active hai' : 'Admin blocked hai'}</p>
+                <p className="text-xs text-slate-400">{isActive ? 'Admin is active' : 'Admin is blocked'}</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" className="sr-only peer" {...register('isActive')} />

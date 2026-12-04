@@ -155,7 +155,7 @@ export function AdminUserListPage() {
               {!isLoading && !isError && filtered.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-3 sm:px-5 py-10 text-center text-sm text-slate-400">
-                    {admins.length === 0 ? 'Koi admin user nahi mila' : 'No results for current filters'}
+                    {admins.length === 0 ? 'No admin users found' : 'No results for current filters'}
                   </td>
                 </tr>
               )}

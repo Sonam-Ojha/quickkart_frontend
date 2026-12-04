@@ -127,8 +127,8 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-2">
                   <Check size={18} className="text-green-600" />
                 </div>
-                <p className="text-sm font-semibold text-green-800 mb-0.5">{partnerDone.restaurant} ka admin ban gaya</p>
-                <p className="text-xs text-green-600">Ye details restaurant wale ko WhatsApp kar do</p>
+                <p className="text-sm font-semibold text-green-800 mb-0.5">{partnerDone.restaurant} is now an admin</p>
+                <p className="text-xs text-green-600">Share these details with the restaurant on WhatsApp</p>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm space-y-1.5">
@@ -136,7 +136,7 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Mobile</span><span className="font-mono text-slate-800">{partnerDone.mobile}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Password</span><span className="font-mono text-slate-800">{partnerDone.password}</span></div>
               </div>
-              <p className="text-xs text-slate-400">Ye sirf apne restaurant ke orders, menu aur kamai dekh payenge — baaki admin panel nahi.</p>
+              <p className="text-xs text-slate-400">They can only see their own restaurant's orders, menu and earnings — not the rest of the admin panel.</p>
 
               <div className="flex gap-2">
                 <Button onClick={copy} variant="outline" className="flex-1">
@@ -152,7 +152,7 @@ export function InviteAdminModal({ open, onClose }: Props) {
                   <Check size={18} className="text-green-600" />
                 </div>
                 <p className="text-sm font-semibold text-green-800 mb-0.5">Admin invited successfully!</p>
-                <p className="text-xs text-green-600">Temporary password share karo</p>
+                <p className="text-xs text-green-600">Share the temporary password</p>
               </div>
 
               <div>
@@ -210,7 +210,7 @@ export function InviteAdminModal({ open, onClose }: Props) {
                       {restaurants.data?.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
                     {restaurants.data?.length === 0 && (
-                      <p className="text-xs text-amber-600 mt-1">Abhi koi restaurant nahi hai — pehle Food → Restaurants me jodo.</p>
+                      <p className="text-xs text-amber-600 mt-1">No restaurants yet — add one first under Food → Restaurants.</p>
                     )}
                     {errors.restaurantId && <p className="text-xs text-red-500 mt-1">{errors.restaurantId.message}</p>}
                   </div>
@@ -224,7 +224,7 @@ export function InviteAdminModal({ open, onClose }: Props) {
                         validate: v => /^[6-9]\d{9}$/.test(String(v ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')) || 'Enter a valid 10-digit mobile',
                       })}
                     />
-                    <p className="text-xs text-slate-400 mt-1">Restaurant wala isi number aur password se login karega</p>
+                    <p className="text-xs text-slate-400 mt-1">The restaurant will log in with this number and password</p>
                     {errors.mobile && <p className="text-xs text-red-500 mt-1">{errors.mobile.message}</p>}
                   </div>
                 </>
