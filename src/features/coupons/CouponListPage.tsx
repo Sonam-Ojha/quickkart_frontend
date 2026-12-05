@@ -156,6 +156,12 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
 
 // ── Main Page ─────────────────────────────────────────────
 
+function couponStatus(coupon: Coupon, now: number) {
+  if (new Date(coupon.validTo).getTime() < now) return 'Expired';
+  if (!coupon.isActive) return 'Inactive';
+  return new Date(coupon.validFrom).getTime() > now ? 'Scheduled' : 'Active';
+}
+
 export function CouponListPage() {
   const { can } = usePermission();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -184,8 +190,8 @@ export function CouponListPage() {
   const handleToggle = async (c: Coupon) => {
     setToggling(c.id);
     try {
-      const updated = await couponApi.toggle(c.id);
-      setCoupons(prev => prev.map(x => x.id === c.id ? updated : x));
+      await couponApi.toggle(c.id);
+      await load();
     } catch {}
     finally { setToggling(null); }
   };
@@ -198,7 +204,8 @@ export function CouponListPage() {
     finally { setDeleting(null); }
   };
 
-  const activeCount = coupons.filter(c => c.isActive).length;
+  const now = Date.now();
+  const activeCount = coupons.filter(c => couponStatus(c, now) === 'Active').length;
 
   return (
     <div>
@@ -247,8 +254,10 @@ export function CouponListPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-          {coupons.map(c => (
-            <div key={c.id} className={`bg-white rounded-2xl border overflow-hidden ${c.isActive ? 'border-slate-100' : 'border-slate-100 opacity-60'}`}>
+          {coupons.map(c => {
+            const currentStatus = couponStatus(c, now);
+            return (
+            <div key={c.id} className={`bg-white rounded-2xl border border-slate-100 overflow-hidden ${currentStatus === 'Active' ? '' : 'opacity-60'}`}>
               {/* Header */}
               <div className={`px-4 sm:px-5 pt-4 sm:pt-5 pb-4 relative ${c.type === 'percent' ? 'bg-gradient-to-r from-orange-50 to-amber-50' : 'bg-gradient-to-r from-teal-50 to-emerald-50'}`}>
                 <div className="flex items-start justify-between gap-3">
@@ -310,9 +319,9 @@ export function CouponListPage() {
                 )}
 
                 <div className="flex items-center justify-between">
-                  <button onClick={() => handleToggle(c)} disabled={toggling === c.id}
-                    className={`text-xs font-medium px-2.5 py-1 rounded-full transition-colors disabled:opacity-40 ${c.isActive ? 'bg-green-50 text-green-700 hover:bg-green-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>
-                    {toggling === c.id ? <Loader2 size={11} className="animate-spin inline" /> : c.isActive ? 'Active' : 'Inactive'}
+                  <button onClick={() => handleToggle(c)} disabled={toggling === c.id || currentStatus === 'Expired' || !can('coupons.edit')}
+                    className={`text-xs font-medium px-2.5 py-1 rounded-full transition-colors ${currentStatus === 'Active' ? 'bg-green-50 text-green-700 hover:bg-green-100' : 'bg-slate-100 text-slate-500'}`}>
+                    {toggling === c.id ? <Loader2 size={11} className="animate-spin inline" /> : currentStatus}
                   </button>
                   {can('coupons.edit') && (
                     <div className="flex gap-1">
@@ -329,7 +338,8 @@ export function CouponListPage() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
