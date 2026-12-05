@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, Eye, Download, Loader2, AlertCircle, ChevronLeft, ChevronRight, Package, Clock, CheckCircle, Truck, XCircle, X, Bike, MapPin, ShoppingBag, Printer, UserCheck, Mail, Phone, IndianRupee, UtensilsCrossed } from 'lucide-react';
 
 function downloadCSV(filename: string, rows: (string | number | null | undefined)[][], headers: string[]) {
@@ -451,20 +451,27 @@ export function OrderListPage({ type, title = 'Orders' }: { type?: OrderType; ti
     finally { setExporting(false); }
   };
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true); setError('');
-    try {
-      const data = await orderApi.getAll({ status: status !== 'all' ? status : undefined, type, search: search || undefined, page, limit: 15 });
-      setOrders(data.orders);
-      setTotal(data.total);
-      setPages(data.pages);
-    } catch (err: any) {
-      setError(err?.response?.data?.message ?? 'Failed to load orders');
-    } finally { setLoading(false); }
+    const timer = setTimeout(async () => {
+      try {
+        const data = await orderApi.getAll({ status: status !== 'all' ? status : undefined, type, search: search.trim() || undefined, page, limit: 15 }, controller.signal);
+        if (controller.signal.aborted) return;
+        setOrders(data.orders);
+        setTotal(data.total);
+        setPages(data.pages);
+      } catch (err: any) {
+        if (!controller.signal.aborted) setError(err?.response?.data?.message ?? 'Failed to load orders');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, search.trim() ? 300 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [status, type, search, page]);
-
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPage(1); }, [status, search]);
 
   const openDetail = async (order: Order) => {
     setDetailLoading(true);
@@ -511,11 +518,11 @@ export function OrderListPage({ type, title = 'Orders' }: { type?: OrderType; ti
       <div className="flex flex-wrap gap-3 mb-5">
         <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-48 sm:max-w-sm">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <Input placeholder="Search by order ID or customer..." className="pl-9" value={search} onChange={e => setSearch(e.target.value)} />
+          <Input placeholder="Search by order ID or customer..." className="pl-9" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <div className="flex gap-1.5 overflow-x-auto sm:flex-wrap -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 sm:pb-0 w-[calc(100%+2rem)] sm:w-auto">
           {STATUS_OPTIONS.map(s => (
-            <button key={s.value} onClick={() => setStatus(s.value)}
+            <button key={s.value} onClick={() => { setStatus(s.value); setPage(1); }}
               className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${status === s.value ? 'bg-[#EA580C] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-orange-200'}`}>
               {s.label}
             </button>

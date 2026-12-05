@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Search, Download, Loader2, AlertCircle, ChevronLeft, ChevronRight, CreditCard, CheckCircle2, Clock, XCircle, RotateCcw, TrendingUp } from 'lucide-react';
+import { Search, Download, Loader2, AlertCircle, ChevronLeft, ChevronRight, CreditCard, CheckCircle2, Clock, XCircle, Ban, RotateCcw, TrendingUp } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { StatCard } from '../../components/common/StatCard';
@@ -15,6 +15,7 @@ const STATUSES = [
   { v:'pending',  l:'Pending' },
   { v:'failed',   l:'Failed' },
   { v:'refunded', l:'Refunded' },
+  { v:'cancelled', l:'Cancelled' },
 ];
 const GATEWAY_COLORS: Record<string, string> = {
   razorpay:'bg-blue-50 text-blue-700', paytm:'bg-sky-50 text-sky-700',
@@ -56,12 +57,13 @@ export function PaymentListPage() {
 
       {/* Stats */}
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3 mb-5">
           <StatCard label="Total" value={stats.total} icon={CreditCard} color="#475569" />
           <StatCard label="Paid" value={stats.paid} icon={CheckCircle2} color="#16A34A" />
           <StatCard label="Pending" value={stats.pending} icon={Clock} color="#F59E0B" />
           <StatCard label="Failed" value={stats.failed} icon={XCircle} color="#DC2626" />
           <StatCard label="Refunded" value={stats.refunded} icon={RotateCcw} color="#8B5CF6" />
+          <StatCard label="Cancelled" value={stats.cancelled} icon={Ban} color="#64748B" />
           <StatCard label="Revenue" value={rupees(stats.revenue)} icon={TrendingUp} color="#0F766E" />
         </div>
       )}

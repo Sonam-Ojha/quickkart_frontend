@@ -56,9 +56,9 @@ export const orderApi = {
   getStats: (type?: OrderType) =>
     api.get<OrderStats>('/api/admin/orders/stats', { params: { type } }).then(r => r.data),
 
-  getAll: (params?: { status?: string; type?: OrderType; search?: string; page?: number; limit?: number }) =>
+  getAll: (params?: { status?: string; type?: OrderType; search?: string; page?: number; limit?: number }, signal?: AbortSignal) =>
     api.get<{ orders: Order[]; total: number; page: number; pages: number }>(
-      '/api/admin/orders', { params }
+      '/api/admin/orders', { params, signal }
     ).then(r => r.data),
 
   getById: (id: number) =>

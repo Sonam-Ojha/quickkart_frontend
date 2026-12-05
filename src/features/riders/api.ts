@@ -37,6 +37,9 @@ export interface Rider {
   vehicleType: VehicleType;
   vehicleNumber: string | null;
   isOnline: boolean;
+  currentLat: number | string | null;
+  currentLng: number | string | null;
+  locationUpdatedAt: string | null;
   rating: number;
   totalDeliveries: number;
   totalEarnings: number;

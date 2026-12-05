@@ -6,14 +6,14 @@ export interface Payment {
   txnId: string | null;
   gateway: string;
   amount: number;
-  status: 'pending' | 'paid' | 'failed' | 'refunded';
+  status: 'pending' | 'paid' | 'failed' | 'refunded' | 'cancelled';
   refundedAt: string | null;
   created_at: string;
   order?: { id: number; total: number; status: string; customer?: { id: number; name: string; email: string } };
 }
 
 export interface PaymentStats {
-  total: number; paid: number; failed: number; refunded: number; pending: number; revenue: number;
+  total: number; paid: number; failed: number; refunded: number; pending: number; cancelled: number; revenue: number;
 }
 
 export const paymentApi = {
