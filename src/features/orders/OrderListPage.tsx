@@ -510,7 +510,7 @@ export function OrderListPage({ type, title = 'Orders' }: { type?: OrderType; ti
           <OrderStatCard label="Active"    value={String(stats.active)}     icon={Truck}        color="#2563EB" />
           <OrderStatCard label="Delivered" value={String(stats.delivered)}  icon={CheckCircle}  color="#16A34A" />
           <OrderStatCard label="Cancelled" value={String(stats.cancelled)}  icon={XCircle}      color="#DC2626" />
-          <OrderStatCard label="Revenue"   value={rupees(stats.revenue)}     icon={IndianRupee}  color="#0F766E" />
+          <OrderStatCard label="Delivered Order Total" value={rupees(stats.revenue)} icon={IndianRupee} color="#0F766E" />
         </div>
       )}
 

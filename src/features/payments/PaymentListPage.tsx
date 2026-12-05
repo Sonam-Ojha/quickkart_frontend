@@ -64,7 +64,7 @@ export function PaymentListPage() {
           <StatCard label="Failed" value={stats.failed} icon={XCircle} color="#DC2626" />
           <StatCard label="Refunded" value={stats.refunded} icon={RotateCcw} color="#8B5CF6" />
           <StatCard label="Cancelled" value={stats.cancelled} icon={Ban} color="#64748B" />
-          <StatCard label="Revenue" value={rupees(stats.revenue)} icon={TrendingUp} color="#0F766E" />
+          <StatCard label="Paid Payment Total" value={rupees(stats.revenue)} icon={TrendingUp} color="#0F766E" />
         </div>
       )}
 

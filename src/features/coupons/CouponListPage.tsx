@@ -45,7 +45,7 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.code)      { setError('Code is required'); return; }
+    if (!form.code.trim()) { setError('Code is required'); return; }
     if (!form.value)     { setError('Value is required'); return; }
     if (!form.validFrom) { setError('Valid from date is required'); return; }
     if (!form.validTo)   { setError('Valid to date is required'); return; }
@@ -53,6 +53,7 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
     if (form.type === 'percent' && (form.value < 1 || form.value > 100)) { setError('Discount % must be between 1 and 100'); return; }
     const payload: CouponPayload = {
       ...form,
+      code:        form.code.trim(),
       value:       form.type === 'flat' ? toPaise(form.value) ?? 0 : form.value,
       maxDiscount: form.type === 'percent' ? toPaise(form.maxDiscount) : null,
       minOrder:    toPaise(form.minOrder) ?? 0,
@@ -79,12 +80,12 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">Code *</label>
-              <Input value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} placeholder="SAVE50" className="font-mono uppercase" />
+              <label htmlFor="coupon-code" className="text-xs font-medium text-slate-600 mb-1 block">Code *</label>
+              <Input id="coupon-code" required maxLength={30} value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} placeholder="SAVE50" className="font-mono uppercase" />
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">Type *</label>
-              <select value={form.type} onChange={e => set('type', e.target.value as any)}
+              <label htmlFor="coupon-type" className="text-xs font-medium text-slate-600 mb-1 block">Type *</label>
+              <select id="coupon-type" required value={form.type} onChange={e => set('type', e.target.value as any)}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400">
                 <option value="percent">Percentage %</option>
                 <option value="flat">Flat ₹</option>
@@ -94,16 +95,17 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">
+              <label htmlFor="coupon-value" className="text-xs font-medium text-slate-600 mb-1 block">
                 {form.type === 'percent' ? 'Discount %' : 'Discount ₹'} *
               </label>
-              <Input type="number" min="1" value={form.value || ''} onChange={e => set('value', Number(e.target.value))}
+              <Input id="coupon-value" required type="number" min={form.type === 'percent' ? 1 : 0.01} max={form.type === 'percent' ? 100 : undefined}
+                step={form.type === 'percent' ? 1 : 0.01} value={form.value || ''} onChange={e => set('value', Number(e.target.value))}
                 placeholder={form.type === 'percent' ? '10–100' : 'e.g. 50'} />
             </div>
             {form.type === 'percent' && (
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1 block">Max Discount ₹</label>
-                <Input type="number" min="0" value={form.maxDiscount ?? ''} onChange={e => set('maxDiscount', e.target.value ? Number(e.target.value) : undefined)}
+                <Input type="number" min="0" step="0.01" value={form.maxDiscount ?? ''} onChange={e => set('maxDiscount', e.target.value ? Number(e.target.value) : undefined)}
                   placeholder="e.g. 100 (optional)" />
               </div>
             )}
@@ -112,7 +114,7 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-medium text-slate-600 mb-1 block">Min Order ₹</label>
-              <Input type="number" min="0" value={form.minOrder ?? 0} onChange={e => set('minOrder', Number(e.target.value))} placeholder="e.g. 199" />
+              <Input type="number" min="0" step="0.01" value={form.minOrder ?? 0} onChange={e => set('minOrder', Number(e.target.value))} placeholder="e.g. 199" />
             </div>
             <div>
               <label className="text-xs font-medium text-slate-600 mb-1 block">Per User Limit</label>
@@ -127,12 +129,12 @@ function CouponModal({ coupon, onClose, onSave }: { coupon?: Coupon | null; onCl
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">Valid From *</label>
-              <Input type="date" value={form.validFrom} onChange={e => set('validFrom', e.target.value)} />
+              <label htmlFor="coupon-valid-from" className="text-xs font-medium text-slate-600 mb-1 block">Valid From *</label>
+              <Input id="coupon-valid-from" required type="date" value={form.validFrom} onChange={e => set('validFrom', e.target.value)} />
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">Valid To *</label>
-              <Input type="date" value={form.validTo} onChange={e => set('validTo', e.target.value)} />
+              <label htmlFor="coupon-valid-to" className="text-xs font-medium text-slate-600 mb-1 block">Valid To *</label>
+              <Input id="coupon-valid-to" required type="date" min={form.validFrom || undefined} value={form.validTo} onChange={e => set('validTo', e.target.value)} />
             </div>
           </div>
 
