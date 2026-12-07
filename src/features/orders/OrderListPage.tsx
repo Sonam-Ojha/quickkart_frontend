@@ -534,7 +534,30 @@ export function OrderListPage({ type, title = 'Orders' }: { type?: OrderType; ti
 
       {/* Table */}
       <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
-        <div className="overflow-x-auto" data-scroll>
+        {/* Mobile: compact cards so Order / Amount / Status are all visible */}
+        {!loading && orders.length > 0 && (
+          <div className="sm:hidden divide-y divide-slate-100">
+            {orders.map(order => (
+              <button key={order.id} type="button" onClick={() => openDetail(order)}
+                className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 active:bg-slate-50">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-800">#{order.id}</span>
+                    {order.orderType === 'print' && <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#C2410C]">Print</span>}
+                    {order.orderType === 'food' && <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#B91C1C]">Food</span>}
+                  </div>
+                  <p className="text-xs text-slate-500 truncate mt-0.5">{order.customer?.name ?? '—'}</p>
+                </div>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  <span className="font-semibold text-slate-800">{rupees(order.total)}</span>
+                  <StatusBadge status={order.status} />
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className={cn('overflow-x-auto', !loading && orders.length > 0 && 'hidden sm:block')} data-scroll>
           <table className="[&_th]:whitespace-nowrap w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/50">
