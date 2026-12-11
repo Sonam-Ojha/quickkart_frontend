@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Save, Loader2, AlertCircle, CheckCircle2, Plus, Trash2,
-  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing,
+  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing, Megaphone,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { PromoPostersPanel } from './PromoPostersPanel';
 import { OrderSoundSettingsPanel } from '../orders/orderSound';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
@@ -40,10 +41,11 @@ const TABS = [
   { id: 'service',  label: 'Service Hours',     desc: 'Operational hours & availability',     Icon: Clock       },
   { id: 'otp',      label: 'Show OTP',          desc: 'Control OTP visibility per platform',  Icon: KeyRound    },
   { id: 'sound',    label: 'Order Sound',       desc: 'Tone, volume & ringing for new orders', Icon: BellRing   },
+  { id: 'posters', label: 'Promotional Posters', desc: 'Shop promotions shown on the order tracking page', Icon: Megaphone },
 ] as const;
 
 // Tabs with their own UI instead of the plain field grid.
-const CUSTOM_TABS: readonly string[] = ['why', 'service', 'charges', 'otp', 'sound'];
+const CUSTOM_TABS: readonly string[] = ['why', 'service', 'charges', 'otp', 'sound', 'posters'];
 
 type TabId = (typeof TABS)[number]['id'];
 
@@ -59,7 +61,7 @@ interface Field {
   computeHint?: (v: string) => string | null;
 }
 
-const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp' | 'sound'>, Field[]> = {
+const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp' | 'sound' | 'posters'>, Field[]> = {
   branding: [
     { key: 'footer_tagline',  label: 'Brand Tagline',    type: 'text', full: true, hint: 'Shown below the logo in footer' },
     { key: 'company_address', label: 'Company Address',   type: 'text', full: true, hint: 'City, State shown in footer contact block' },
@@ -762,6 +764,7 @@ export function SettingsPage() {
 
                 {/* ── Order Sound (this browser only, saves instantly) ── */}
                 {activeTab === 'sound' && <OrderSoundSettingsPanel />}
+                {activeTab === 'posters' && <PromoPostersPanel />}
 
                 {/* ── Show OTP ── */}
                 {activeTab === 'otp' && (
