@@ -4,7 +4,7 @@ import {
   LayoutDashboard, ShoppingBag, MapPin, Package, Tag, Box, Warehouse,
   Image, Ticket, Users2, Store, Bike, Users, MessageSquare, CreditCard,
   Wallet, Bell, BarChart2, Shield, Settings, ChevronDown, ChevronRight,
-  Zap, Printer, HelpCircle, FileText, Globe2, Leaf, UtensilsCrossed, X, Sparkles
+  Zap, Printer, HelpCircle, FileText, Globe2, Leaf, UtensilsCrossed, X, Sparkles, IndianRupee
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { NAV_ITEMS } from '../../config/navigation';
@@ -13,7 +13,7 @@ import { usePermission } from '../../hooks/usePermission';
 const iconMap: Record<string, React.ElementType> = {
   LayoutDashboard, ShoppingBag, MapPin, Package, Tag, Box, Warehouse,
   Image, Ticket, Users2, Store, Bike, Users, MessageSquare, CreditCard,
-  Wallet, Bell, BarChart2, Shield, Settings, Printer, HelpCircle, FileText, Globe2, Leaf, UtensilsCrossed, Sparkles,
+  Wallet, Bell, BarChart2, Shield, Settings, Printer, HelpCircle, FileText, Globe2, Leaf, UtensilsCrossed, Sparkles, IndianRupee,
 };
 
 interface SidebarProps {
@@ -112,6 +112,8 @@ export function Sidebar({ collapsed, mobileOpen, onClose }: SidebarProps) {
                       <NavLink
                         key={child.href}
                         to={child.href}
+                        // '/sellers' shouldn't also light up on '/sellers/approvals'.
+                        end={item.children!.some(c => c !== child && c.href.startsWith(child.href + '/'))}
                         className={({ isActive }) => cn(
                           'flex items-center gap-2.5 px-2 py-2 lg:py-1.5 rounded-lg text-sm lg:text-xs transition-colors',
                           isActive

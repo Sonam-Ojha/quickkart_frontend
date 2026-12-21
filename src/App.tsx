@@ -23,6 +23,16 @@ const PartnerSettingsPage  = lazy(() => import('./features/partner/PartnerSettin
 const PartnerOrdersPage     = lazy(() => import('./features/partner/PartnerOrdersPage').then(m => ({ default: m.PartnerOrdersPage })));
 const PartnerMenuPage       = lazy(() => import('./features/partner/PartnerMenuPage').then(m => ({ default: m.PartnerMenuPage })));
 const PartnerEarningsPage   = lazy(() => import('./features/partner/PartnerEarningsPage').then(m => ({ default: m.PartnerEarningsPage })));
+const SellerListPage        = lazy(() => import('./features/sellers/SellerListPage').then(m => ({ default: m.SellerListPage })));
+const ApprovalsPage         = lazy(() => import('./features/sellers/ApprovalsPage').then(m => ({ default: m.ApprovalsPage })));
+const PartnerPayoutsPage    = lazy(() => import('./features/sellers/PartnerPayoutsPage').then(m => ({ default: m.PartnerPayoutsPage })));
+// Grocery seller panel (separate login, no admin shell)
+const SellerLayout          = lazy(() => import('./features/seller-panel/SellerLayout').then(m => ({ default: m.SellerLayout })));
+const SellerDashboardPage   = lazy(() => import('./features/seller-panel/SellerDashboardPage').then(m => ({ default: m.SellerDashboardPage })));
+const SellerProductsPage    = lazy(() => import('./features/seller-panel/SellerProductsPage').then(m => ({ default: m.SellerProductsPage })));
+const SellerOrdersPage      = lazy(() => import('./features/seller-panel/SellerOrdersPage').then(m => ({ default: m.SellerOrdersPage })));
+const SellerPayoutsPage     = lazy(() => import('./features/seller-panel/SellerPayoutsPage').then(m => ({ default: m.SellerPayoutsPage })));
+const SellerSettingsPage    = lazy(() => import('./features/seller-panel/SellerSettingsPage').then(m => ({ default: m.SellerSettingsPage })));
 const FoodOrdersPage        = lazy(() => import('./features/food/FoodOrdersPage').then(m => ({ default: m.FoodOrdersPage })));
 const RestaurantMenuPage    = lazy(() => import('./features/food/RestaurantMenuPage').then(m => ({ default: m.RestaurantMenuPage })));
 const ProductListPage       = lazy(() => import('./features/catalog/ProductListPage').then(m => ({ default: m.ProductListPage })));
@@ -80,6 +90,14 @@ export default function App() {
               <Route path="earnings"   element={<PartnerEarningsPage />} />
             </Route>
 
+            <Route path="/seller" element={<SellerLayout />}>
+              <Route index           element={<SellerDashboardPage />} />
+              <Route path="orders"   element={<SellerOrdersPage />} />
+              <Route path="products" element={<SellerProductsPage />} />
+              <Route path="payouts"  element={<SellerPayoutsPage />} />
+              <Route path="settings" element={<SellerSettingsPage />} />
+            </Route>
+
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route index element={<DashboardPage />} />
@@ -98,6 +116,8 @@ export default function App() {
                   <Route path="catalog/inventory"  element={<InventoryPage />} />
                   <Route path="food/restaurants"     element={<RestaurantListPage />} />
                   <Route path="food/restaurants/:id" element={<RestaurantMenuPage />} />
+                  <Route path="sellers"              element={<SellerListPage />} />
+                  <Route path="sellers/approvals"    element={<ApprovalsPage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute permission="banners.view" />}>
@@ -135,6 +155,7 @@ export default function App() {
 
                 <Route element={<ProtectedRoute permission="payments.view" />}>
                   <Route path="payments" element={<PaymentListPage />} />
+                  <Route path="partner-payouts" element={<PartnerPayoutsPage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute permission="wallet.view" />}>

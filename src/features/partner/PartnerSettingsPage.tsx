@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PartnerRestaurantPage } from './PartnerRestaurantPage';
-import { Store, BellRing, Bell, BellOff, Check, Play, Volume1, Volume2, VolumeX, Repeat, MonitorSmartphone, Info } from 'lucide-react';
+import { Landmark, Store, BellRing, Bell, BellOff, Check, Play, Volume1, Volume2, VolumeX, Repeat, MonitorSmartphone, Info } from 'lucide-react';
 import { TONES, usePartnerSettings, playTone, unlockAudio, audioReady } from './sounds';
+import { useOutletContext } from 'react-router-dom';
+import { partnerApi } from './api';
+import type { PartnerOutletContext } from './PartnerLayout';
+import { BankDetailsCard } from '../../components/partner/BankDetailsCard';
 
 const REPEAT_OPTIONS = [
   { secs: 0,  label: 'Once' },
@@ -14,12 +18,13 @@ const REPEAT_OPTIONS = [
 const TABS = [
   { key: 'restaurant', label: 'Restaurant profile', icon: Store },
   { key: 'alerts',     label: 'Order alerts & sound', icon: BellRing },
+  { key: 'payout',     label: 'Payout account', icon: Landmark },
 ] as const;
 
 /** Settings: the restaurant's public profile, and per-browser order alerts. */
 export function PartnerSettingsPage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'alerts' ? 'alerts' : 'restaurant';
+  const tab = (['alerts', 'payout'] as const).find(t => t === params.get('tab')) ?? 'restaurant';
   return (
     <div>
       <div className="flex gap-1 bg-white border border-slate-200 rounded-xl p-1 mb-5 w-full sm:w-fit overflow-x-auto">
@@ -31,7 +36,7 @@ export function PartnerSettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'restaurant' ? <PartnerRestaurantPage /> : <AlertSettings />}
+      {tab === 'restaurant' ? <PartnerRestaurantPage /> : tab === 'alerts' ? <AlertSettings /> : <PayoutAccount />}
     </div>
   );
 }
@@ -186,5 +191,15 @@ function Wave() {
         <span key={d} className="w-1 bg-current rounded-full animate-bounce" style={{ height: '100%', animationDelay: `${d}ms` }} />
       ))}
     </span>
+  );
+}
+
+/** Bank account / UPI where Jhatpats sends this restaurant's payouts. */
+function PayoutAccount() {
+  const { restaurant, setRestaurant } = useOutletContext<PartnerOutletContext>();
+  return (
+    <div className="max-w-2xl">
+      <BankDetailsCard value={restaurant} onSave={async (d) => setRestaurant(await partnerApi.updateRestaurant(d))} />
+    </div>
   );
 }

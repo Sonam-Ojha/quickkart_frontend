@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Loader2, AlertCircle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { partnerApi, Earnings, EarningsPeriod } from './api';
+import { PayoutLedgerView } from '../../components/partner/PayoutLedgerView';
+import type { PayoutLedger } from '../../components/partner/types';
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -26,9 +29,12 @@ function PeriodCard({ title, p, pct, highlight }: { title: string; p: EarningsPe
 export function PartnerEarningsPage() {
   const [data, setData]   = useState<Earnings | null>(null);
   const [error, setError] = useState('');
+  const [ledger, setLedger] = useState<PayoutLedger | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     partnerApi.earnings().then(setData).catch(err => setError(err?.response?.data?.message ?? 'Could not load earnings'));
+    partnerApi.payouts().then(setLedger).catch(() => {});
   }, []);
 
   if (error) return <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600"><AlertCircle size={15} />{error}</div>;
@@ -44,6 +50,12 @@ export function PartnerEarningsPage() {
       </div>
       {data.cancelledThisMonth > 0 && (
         <p className="text-xs text-slate-500">{data.cancelledThisMonth} order{data.cancelledThisMonth === 1 ? ' was' : 's were'} cancelled this month.</p>
+      )}
+      {ledger && (
+        <div className="pt-2">
+          <h2 className="font-bold text-slate-900 text-lg mb-3">Payouts</h2>
+          <PayoutLedgerView data={ledger} salesLabel="Food sales" onAddBank={() => navigate('/partner/settings?tab=payout')} />
+        </div>
       )}
     </div>
   );

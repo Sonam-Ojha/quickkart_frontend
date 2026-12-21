@@ -27,6 +27,14 @@ export const NAV_ITEMS: NavItem[] = [
       { label: 'Restaurants', href: '/food/restaurants', icon: 'Store',       permission: 'catalog.view' },
     ]
   },
+  {
+    label: 'Grocery Sellers', href: '#sellers', icon: 'Store',
+    children: [
+      { label: 'Sellers',           href: '/sellers',           icon: 'Store',     permission: 'catalog.view' },
+      { label: 'Product Approvals', href: '/sellers/approvals', icon: 'Box',       permission: 'catalog.view' },
+      { label: 'Partner Payouts',   href: '/partner-payouts',   icon: 'IndianRupee', permission: 'payments.view' },
+    ]
+  },
   { label: 'Banners',       href: '/banners',         icon: 'Image',           permission: 'banners.view' },
   { label: 'Festival Themes', href: '/themes',        icon: 'Sparkles',        permission: 'banners.view' },
   { label: 'Coupons',       href: '/coupons',         icon: 'Ticket',          permission: 'coupons.view' },

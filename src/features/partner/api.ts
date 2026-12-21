@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { usePartnerStore, PartnerStaff, PartnerRestaurantRef } from './partner.store';
 import type { Restaurant, MenuCategory, MenuItem, MenuItemPayload } from '../food/api';
+import type { PayoutLedger } from '../../components/partner/types';
 
 const DEFAULT_API = import.meta.env.DEV ? 'http://localhost:4000' : 'https://api.jhatpats.com';
 
@@ -82,6 +83,7 @@ export const partnerApi = {
 
   dashboard: (days: number) => http.get<PartnerDashboard>('/dashboard', { params: { days } }).then(r => r.data),
   earnings: () => http.get<Earnings>('/earnings').then(r => r.data),
+  payouts: () => http.get<PayoutLedger>('/payouts').then(r => r.data),
 
   menu: () => http.get<{ categories: MenuCategory[]; items: MenuItem[] }>('/menu').then(r => r.data),
   createCategory: (data: Partial<MenuCategory>) => http.post<{ category: MenuCategory }>('/menu-categories', data).then(r => r.data.category),

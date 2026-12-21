@@ -9,12 +9,15 @@ import { requestNotificationPermission, listenForegroundMessages } from '../../l
 import api from '../../lib/api';
 import { partnerApi } from '../partner/api';
 import { usePartnerStore } from '../partner/partner.store';
+import { sellerApi } from '../seller-panel/api';
+import { useSellerStore } from '../seller-panel/seller.store';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useAuthStore(s => s.login);
   const partnerLogin = usePartnerStore(s => s.login);
+  const sellerLogin = useSellerStore(s => s.login);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,7 +30,8 @@ export function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      // No '@' → it's a restaurant partner's mobile number; send them to their own panel.
+      // No '@' → a restaurant partner's or grocery seller's mobile number;
+      // send them to their own panel. A mobile is only ever one of the two.
       const id = email.trim();
       if (!id.includes('@')) {
         const digits = id.replace(/\D/g, '');
@@ -35,9 +39,18 @@ export function LoginPage() {
           setError('Enter a valid email address or 10-digit mobile number.');
           return;
         }
-        const r = await partnerApi.login(digits.slice(-10), password);
-        partnerLogin(r.token, r.staff, r.restaurant);
-        navigate('/partner', { replace: true });
+        const mobile = digits.slice(-10);
+        try {
+          const r = await partnerApi.login(mobile, password);
+          partnerLogin(r.token, r.staff, r.restaurant);
+          navigate('/partner', { replace: true });
+          return;
+        } catch (err: any) {
+          if (err?.response?.status !== 401) throw err;
+        }
+        const s = await sellerApi.login(mobile, password);
+        sellerLogin(s.token, s.staff, s.seller);
+        navigate('/seller', { replace: true });
         return;
       }
       const data = await authApi.login({ email: id, password });

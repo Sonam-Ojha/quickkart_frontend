@@ -13,8 +13,21 @@ const partnerLink = () => `${window.location.origin}/login`;
 const lastSeen = (iso: string | null) =>
   iso ? `Last login ${new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Never logged in';
 
-/** Super admin / ops: the restaurant's partner-panel logins (mobile + password). */
-export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaurant; onClose: () => void }) {
+export interface StaffOps {
+  list: (id: number) => Promise<RestaurantStaff[]>;
+  create: (id: number, data: { name: string; mobile: string; password: string }) => Promise<unknown>;
+  update: (id: number, staffId: number, data: { name?: string; password?: string; isActive?: boolean }) => Promise<unknown>;
+  remove: (id: number, staffId: number) => Promise<unknown>;
+}
+const restaurantOps: StaffOps = {
+  list: foodApi.staff, create: foodApi.createStaff, update: foodApi.updateStaff, remove: foodApi.removeStaff,
+};
+
+/** Super admin / ops: a partner's panel logins (mobile + password). Restaurants
+ *  by default; grocery sellers pass their own `ops` and wording. */
+export function StaffLoginsModal({ restaurant, onClose, ops = restaurantOps, blurb, emptyText }: {
+  restaurant: Pick<Restaurant, 'id' | 'name'>; onClose: () => void; ops?: StaffOps; blurb?: string; emptyText?: string;
+}) {
   const [staff, setStaff]     = useState<RestaurantStaff[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
@@ -26,7 +39,7 @@ export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaura
 
   const load = async () => {
     setError('');
-    try { setStaff(await foodApi.staff(restaurant.id)); }
+    try { setStaff(await ops.list(restaurant.id)); }
     catch (err: any) { setError(err?.response?.data?.message ?? 'Failed to load logins'); }
     finally { setLoading(false); }
   };
@@ -38,7 +51,7 @@ export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaura
     if (form.password.length < 6) { setError('Password must be at least 6 characters'); return; }
     setSaving(true); setError('');
     try {
-      await foodApi.createStaff(restaurant.id, form);
+      await ops.create(restaurant.id, form);
       setForm({ name: '', mobile: '', password: '' });
       await load();
     } catch (err: any) {
@@ -55,7 +68,7 @@ export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaura
 
   const saveReset = (s: RestaurantStaff) => {
     if (!resetFor || resetFor.password.length < 6) { setError('New password must be at least 6 characters'); return; }
-    act(s.id, async () => { await foodApi.updateStaff(restaurant.id, s.id, { password: resetFor.password }); setResetFor(null); });
+    act(s.id, async () => { await ops.update(restaurant.id, s.id, { password: resetFor.password }); setResetFor(null); });
   };
 
   const copyLink = async () => {
@@ -68,7 +81,7 @@ export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaura
         <div className="px-4 sm:px-6 py-4 shrink-0 bg-gradient-to-r from-red-50 to-amber-50 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-bold text-slate-800 text-lg">Partner logins — {restaurant.name}</h2>
-            <p className="text-sm text-slate-500 mt-0.5">These people can accept orders, manage the menu and see earnings for this restaurant only.</p>
+            <p className="text-sm text-slate-500 mt-0.5">{blurb ?? 'These people can accept orders, manage the menu and see earnings for this restaurant only.'}</p>
           </div>
           <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/70 text-slate-400"><X size={18} /></button>
         </div>
@@ -95,7 +108,7 @@ export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaura
               <div className="flex items-center gap-2 text-slate-400 text-sm py-6 justify-center"><Loader2 size={16} className="animate-spin" /> Loading...</div>
             ) : staff.length === 0 ? (
               <p className="text-sm text-slate-400 py-4 text-center border border-dashed border-slate-200 rounded-xl">
-                No logins yet — until there is one, your team confirms this restaurant's orders by phone.
+                {emptyText ?? "No logins yet — until there is one, your team confirms this restaurant's orders by phone."}
               </p>
             ) : (
               <div className="border border-slate-100 rounded-xl divide-y divide-slate-100">
@@ -108,14 +121,14 @@ export function StaffLoginsModal({ restaurant, onClose }: { restaurant: Restaura
                       </div>
                       <span className="flex items-center gap-2 text-xs text-slate-500">
                         <Switch on={s.isActive} label={s.isActive ? 'Login on' : 'Login off'} busy={busy === s.id}
-                          onClick={() => act(s.id, () => foodApi.updateStaff(restaurant.id, s.id, { isActive: !s.isActive }))} />
+                          onClick={() => act(s.id, () => ops.update(restaurant.id, s.id, { isActive: !s.isActive }))} />
                         {s.isActive ? 'On' : 'Off'}
                       </span>
                       <Button variant="ghost" size="sm" className="text-slate-500" onClick={() => setResetFor({ id: s.id, password: '' })}>
                         <KeyRound size={13} /> Reset password
                       </Button>
                       <Button variant="ghost" size="icon" className="text-red-500 hover:bg-red-50" title="Delete login"
-                        onClick={() => window.confirm(`Delete ${s.name}'s login?`) && act(s.id, () => foodApi.removeStaff(restaurant.id, s.id))}>
+                        onClick={() => window.confirm(`Delete ${s.name}'s login?`) && act(s.id, () => ops.remove(restaurant.id, s.id))}>
                         <Trash2 size={14} />
                       </Button>
                     </div>

@@ -1,6 +1,7 @@
 import api from '../../lib/api';
+import type { BankDetails } from '../../components/partner/types';
 
-export interface Restaurant {
+export interface Restaurant extends Partial<BankDetails> {
   id: number;
   storeId: number;
   name: string;

@@ -6,6 +6,8 @@ interface Props {
   value: string[];
   onChange: (urls: string[]) => void;
   max?: number;
+  /** Custom uploader (e.g. the seller panel); defaults to the admin upload API. */
+  uploadFn?: (fd: FormData) => Promise<string>;
 }
 
 /**
@@ -13,7 +15,7 @@ interface Props {
  * is the cover (shown on cards and lists); any other can be promoted to cover.
  * The customer app shows the whole list as a swipeable carousel.
  */
-export default function ImageGalleryField({ value, onChange, max = 8 }: Props) {
+export default function ImageGalleryField({ value, onChange, max = 8, uploadFn }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [error, setError] = useState('');
@@ -33,10 +35,14 @@ export default function ImageGalleryField({ value, onChange, max = 8 }: Props) {
       try {
         const fd = new FormData();
         fd.append('image', file);
-        const res = await api.post<{ url: string }>('/api/admin/upload', fd, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        done.push(res.data.url);
+        if (uploadFn) {
+          done.push(await uploadFn(fd));
+        } else {
+          const res = await api.post<{ url: string }>('/api/admin/upload', fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          done.push(res.data.url);
+        }
       } catch (e: any) {
         setError(e?.response?.data?.message ?? `Upload failed for ${file.name}`);
       } finally {
