@@ -5,7 +5,9 @@ import { StatCard } from '../../components/common/StatCard';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { money, formatDate } from '../../lib/utils';
-import { customerApi, Customer } from './api';
+import { customerApi, Customer, type CustomerListResponse } from './api';
+
+const displayName = (customer: Customer) => customer.name?.trim() || 'Unnamed';
 
 // ── Customer Detail Drawer ─────────────────────────────────
 
@@ -23,9 +25,9 @@ function CustomerDrawer({ customer, onClose, onToggleBlock }: { customer: Custom
           {/* Avatar + name */}
           <div className="flex flex-col items-center text-center">
             <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#0F766E] to-[#EA580C] flex items-center justify-center text-white text-2xl font-bold mb-3">
-              {customer.name[0]}
+              {displayName(customer)[0]}
             </div>
-            <h3 className="font-bold text-slate-800 text-lg">{customer.name}</h3>
+            <h3 className="font-bold text-slate-800 text-lg">{displayName(customer)}</h3>
             <span className={`mt-1 text-xs px-2.5 py-0.5 rounded-full font-medium ${customer.isActive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
               {customer.isActive ? 'Active' : 'Blocked'}
             </span>
@@ -76,6 +78,7 @@ const STATUS_OPTIONS = [
 
 export function CustomerListPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [stats, setStats]         = useState<CustomerListResponse['stats']>();
   const [total, setTotal]         = useState(0);
   const [pages, setPages]         = useState(1);
   const [page, setPage]           = useState(1);
@@ -96,6 +99,7 @@ export function CustomerListPage() {
         limit: 15,
       });
       setCustomers(data.customers);
+      setStats(data.stats);
       setTotal(data.total);
       setPages(data.pages);
     } catch (err: any) {
@@ -114,28 +118,26 @@ export function CustomerListPage() {
     setToggling(customer.id);
     try {
       const res = await customerApi.toggleBlock(customer.id);
-      setCustomers(prev => prev.map(c => c.id === customer.id ? { ...c, isActive: res.isActive } : c));
       if (selected?.id === customer.id) setSelected(prev => prev ? { ...prev, isActive: res.isActive } : null);
+      if (page > 1 && status !== 'all' && customers.length === 1) setPage(page - 1);
+      else await load();
     } catch {}
     finally { setToggling(null); }
   };
-
-  const activeCount  = customers.filter(c => c.isActive).length;
-  const blockedCount = customers.filter(c => !c.isActive).length;
 
   return (
     <div>
       <PageHeader
         title="Customers"
-        subtitle={loading ? 'Loading...' : `${total} registered customers`}
+        subtitle={loading ? 'Loading...' : `${total} customers found`}
         breadcrumbs={[{ label: 'Home' }, { label: 'Customers' }]}
       />
 
       {/* Stats row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
-        <StatCard label="Total" value={loading ? '—' : total} icon={Users} color="#475569" />
-        <StatCard label="Active" value={loading ? '—' : activeCount} icon={CheckCircle} color="#16A34A" />
-        <StatCard label="Blocked" value={loading ? '—' : blockedCount} icon={Ban} color="#DC2626" />
+        <StatCard label="Total" value={stats?.total ?? '—'} icon={Users} color="#475569" />
+        <StatCard label="Active" value={stats?.active ?? '—'} icon={CheckCircle} color="#16A34A" />
+        <StatCard label="Blocked" value={stats?.blocked ?? '—'} icon={Ban} color="#DC2626" />
       </div>
 
       {/* Filters */}
@@ -206,10 +208,10 @@ export function CustomerListPage() {
                   <td className="px-3 sm:px-5 py-3.5">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#0F766E] to-[#EA580C] flex items-center justify-center text-white text-xs font-bold shrink-0">
-                        {c.name[0]}
+                        {displayName(c)[0]}
                       </div>
                       <div>
-                        <div className="font-medium text-slate-800">{c.name}</div>
+                        <div className="font-medium text-slate-800">{displayName(c)}</div>
                         <div className="text-xs text-slate-400">{c.email}</div>
                       </div>
                     </div>

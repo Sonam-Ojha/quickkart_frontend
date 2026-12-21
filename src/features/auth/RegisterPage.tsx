@@ -22,13 +22,13 @@ interface FieldErrors {
 function validate(data: FormData): FieldErrors {
   const errors: FieldErrors = {};
   if (!data.name.trim() || data.name.trim().length < 2)
-    errors.name = 'Name kam se kam 2 characters ka hona chahiye';
+    errors.name = 'Name must be at least 2 characters';
   if (!data.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
     errors.email = 'Valid email address daalein';
   if (!data.password || data.password.length < 6)
-    errors.password = 'Password kam se kam 6 characters ka hona chahiye';
+    errors.password = 'Password must be at least 6 characters';
   if (data.password !== data.confirmPassword)
-    errors.confirmPassword = 'Passwords match nahi kar rahe';
+    errors.confirmPassword = 'Passwords do not match';
   return errors;
 }
 

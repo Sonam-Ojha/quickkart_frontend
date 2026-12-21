@@ -23,9 +23,10 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
+  const [mobileSearch, setMobileSearch] = React.useState(false);
 
   return (
-    <header className="h-14 flex items-center gap-2 sm:gap-4 px-3 sm:px-4 bg-white border-b border-slate-100 shrink-0">
+    <header className="relative h-14 flex items-center gap-2 sm:gap-4 px-3 sm:px-4 bg-white border-b border-slate-100 shrink-0">
       <button
         onClick={onToggleSidebar}
         aria-label="Toggle menu"
@@ -34,8 +35,15 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
         <Menu size={18} />
       </button>
 
-      {/* Search */}
-      <div className="flex-1 max-w-sm relative hidden sm:block">
+      {/* Search — inline on sm+, behind an icon on mobile */}
+      <button
+        onClick={() => setMobileSearch(v => !v)}
+        aria-label="Search"
+        className="sm:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+      >
+        <Search size={18} />
+      </button>
+      <div className={`${mobileSearch ? 'absolute left-0 right-0 top-14 z-30 px-3 py-2 bg-white border-b border-slate-100 shadow-sm' : 'hidden'} sm:relative sm:block sm:flex-1 sm:max-w-sm sm:p-0 sm:border-0 sm:shadow-none sm:bg-transparent`}>
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           placeholder="Search orders, products..."

@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { usePermission } from '../../hooks/usePermission';
+import api from '../../lib/api';
 import { darkStoreApi, DarkStore, DarkStorePayload } from './api';
 
 // ── Modal ─────────────────────────────────────────────────
@@ -14,6 +15,7 @@ function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onCl
     name: store?.name ?? '',
     address: store?.address ?? '',
     city: store?.city ?? '',
+    cityId: store?.cityId ?? undefined,
     lat: store?.lat != null ? Number(store.lat) : undefined,
     lng: store?.lng != null ? Number(store.lng) : undefined,
     radius: store?.radius != null ? Number(store.radius) : 10,
@@ -22,11 +24,31 @@ function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onCl
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // State -> City dropdowns. Only the city (id + name) is saved on the store.
+  const [states, setStates] = useState<{ id: number; name: string }[]>([]);
+  const [cities, setCities] = useState<{ id: number; stateId: number; name: string }[]>([]);
+  const [stateId, setStateId] = useState<number | ''>('');
+  useEffect(() => {
+    Promise.all([api.get('/api/admin/geo/states'), api.get('/api/admin/geo/cities')]).then(([sr, cr]) => {
+      const st = (sr.data.states as any[]).filter(s => s.isActive !== false);
+      const ct = (cr.data.cities as any[]).filter(c => c.isActive !== false);
+      setStates(st); setCities(ct);
+      // Editing: pre-select the state of the store's current city.
+      const cur = ct.find(c => (store?.cityId && c.id === store.cityId) ||
+        (!store?.cityId && store?.city && c.name.toLowerCase() === store.city.toLowerCase()));
+      if (cur) {
+        setStateId(cur.stateId);
+        setForm(f => ({ ...f, cityId: cur.id, city: cur.name }));
+      }
+    }).catch(() => {});
+  }, []);
+  const stateCities = cities.filter(c => c.stateId === stateId);
+
   const set = (k: keyof DarkStorePayload, v: any) => setForm(f => ({ ...f, [k]: v }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.address || !form.city) { setError('Name, address and city are required'); return; }
+    if (!form.name || !form.address || !form.cityId) { setError('Name, address, state and city are required'); return; }
     setSaving(true); setError('');
     try {
       store ? await darkStoreApi.update(store.id, form) : await darkStoreApi.create(form);
@@ -54,8 +76,30 @@ function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onCl
             <Input value={form.address} onChange={e => set('address', e.target.value)} placeholder="Full address" />
           </div>
           <div>
+            <label className="text-xs font-medium text-slate-600 mb-1 block">State *</label>
+            <select
+              value={stateId}
+              onChange={e => { setStateId(e.target.value ? Number(e.target.value) : ''); setForm(f => ({ ...f, cityId: undefined, city: '' })); }}
+              className="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm"
+            >
+              <option value="">Select state</option>
+              {states.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
             <label className="text-xs font-medium text-slate-600 mb-1 block">City *</label>
-            <Input value={form.city} onChange={e => set('city', e.target.value)} placeholder="e.g. Faridabad" />
+            <select
+              value={form.cityId ?? ''}
+              disabled={!stateId}
+              onChange={e => {
+                const c = stateCities.find(x => x.id === Number(e.target.value));
+                setForm(f => ({ ...f, cityId: c?.id, city: c?.name ?? '' }));
+              }}
+              className="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-50 disabled:text-slate-400"
+            >
+              <option value="">{stateId ? 'Select city' : 'Select state first'}</option>
+              {stateCities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -88,11 +132,11 @@ function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onCl
               ))}
             </div>
             <div className="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
-              {form.radius && form.radius <= 3  && '🏘️ Sirf aas-paas ki colony tak — chhote mohalle ke liye'}
-              {form.radius && form.radius === 5  && '🏙️ Nearby areas tak — ek-do sector cover hoga'}
-              {form.radius && form.radius === 10 && '🗺️ Pura sheher ka zyaada-tar hissa cover hoga (recommended)'}
-              {form.radius && form.radius === 15 && '📍 Bade sheher + surrounding areas cover honge'}
-              {form.radius && form.radius === 20 && '🚀 Bahut bada area — poora district ya multiple cities'}
+              {form.radius && form.radius <= 3  && '🏘️ Nearby colony only — for a small neighbourhood'}
+              {form.radius && form.radius === 5  && '🏙️ Nearby areas — covers a sector or two'}
+              {form.radius && form.radius === 10 && '🗺️ Covers most of the city (recommended)'}
+              {form.radius && form.radius === 15 && '📍 Covers a large city plus surrounding areas'}
+              {form.radius && form.radius === 20 && '🚀 Very large area — a whole district or multiple cities'}
             </div>
           </div>
           <label className="flex items-center gap-2 cursor-pointer">

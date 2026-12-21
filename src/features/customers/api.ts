@@ -2,7 +2,7 @@ import api from '../../lib/api';
 
 export interface Customer {
   id: number;
-  name: string;
+  name: string | null;
   email: string;
   mobile: string | null;
   avatar: string | null;
@@ -19,6 +19,7 @@ export interface CustomerListResponse {
   total: number;
   page: number;
   pages: number;
+  stats: { total: number; active: number; blocked: number };
 }
 
 export const customerApi = {

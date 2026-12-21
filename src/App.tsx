@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { AppShell } from './components/layout/AppShell';
 import { ProtectedRoute } from './routes/ProtectedRoute';
+import { NotFoundPage } from './components/common/NotFoundPage';
 
 // Auth pages are small and needed immediately — keep eager
 import { LoginPage }    from './features/auth/LoginPage';
@@ -185,7 +186,7 @@ export default function App() {
 
                 <Route path="profile"           element={<ProfilePage />} />
 
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
           </Routes>

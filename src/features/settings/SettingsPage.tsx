@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Save, Loader2, AlertCircle, CheckCircle2, Plus, Trash2,
-  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing,
+  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing, Megaphone,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { PromoPostersPanel } from './PromoPostersPanel';
 import { OrderSoundSettingsPanel } from '../orders/orderSound';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
@@ -40,10 +41,11 @@ const TABS = [
   { id: 'service',  label: 'Service Hours',     desc: 'Operational hours & availability',     Icon: Clock       },
   { id: 'otp',      label: 'Show OTP',          desc: 'Control OTP visibility per platform',  Icon: KeyRound    },
   { id: 'sound',    label: 'Order Sound',       desc: 'Tone, volume & ringing for new orders', Icon: BellRing   },
+  { id: 'posters', label: 'Promotional Posters', desc: 'Shop promotions shown on the order tracking page', Icon: Megaphone },
 ] as const;
 
 // Tabs with their own UI instead of the plain field grid.
-const CUSTOM_TABS: readonly string[] = ['why', 'service', 'charges', 'otp', 'sound'];
+const CUSTOM_TABS: readonly string[] = ['why', 'service', 'charges', 'otp', 'sound', 'posters'];
 
 type TabId = (typeof TABS)[number]['id'];
 
@@ -59,7 +61,7 @@ interface Field {
   computeHint?: (v: string) => string | null;
 }
 
-const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp' | 'sound'>, Field[]> = {
+const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp' | 'sound' | 'posters'>, Field[]> = {
   branding: [
     { key: 'footer_tagline',  label: 'Brand Tagline',    type: 'text', full: true, hint: 'Shown below the logo in footer' },
     { key: 'company_address', label: 'Company Address',   type: 'text', full: true, hint: 'City, State shown in footer contact block' },
@@ -560,14 +562,14 @@ export function SettingsPage() {
                       thresholdLabel="Free above (₹)" values={values} set={set} alwaysOn />
 
                     {[
-                      { key: 'platform_fee',  label: 'Platform Fee',   meaning: 'App maintenance aur operations' },
-                      { key: 'handling_fee',  label: 'Handling Fee',   meaning: 'Product picking, packing aur handling' },
-                      { key: 'small_cart',    label: 'Small Cart Fee', meaning: 'Order amount minimum se kam hone par', thresholdKey: 'charge_small_cart_threshold', thresholdLabel: 'Apply below (₹)' },
-                      { key: 'distance_fee',  label: 'Distance Fee',   meaning: 'Extra distance ke according' },
-                      { key: 'rain_fee',      label: 'Rain Fee',       meaning: 'Baarish ke time additional charge' },
-                      { key: 'surge_fee',     label: 'Surge Fee',      meaning: 'High demand ya peak hours mein' },
-                      { key: 'late_night',    label: 'Late Night Fee', meaning: 'Raat mein delivery ke liye' },
-                      { key: 'packaging_fee', label: 'Packaging Fee',  meaning: 'Special packaging ka charge' },
+                      { key: 'platform_fee',  label: 'Platform Fee',   meaning: 'App maintenance and operations' },
+                      { key: 'handling_fee',  label: 'Handling Fee',   meaning: 'Product picking, packing and handling' },
+                      { key: 'small_cart',    label: 'Small Cart Fee', meaning: 'When the order amount is below the minimum', thresholdKey: 'charge_small_cart_threshold', thresholdLabel: 'Apply below (₹)' },
+                      { key: 'distance_fee',  label: 'Distance Fee',   meaning: 'Based on extra distance' },
+                      { key: 'rain_fee',      label: 'Rain Fee',       meaning: 'Additional charge during rain' },
+                      { key: 'surge_fee',     label: 'Surge Fee',      meaning: 'During high demand or peak hours' },
+                      { key: 'late_night',    label: 'Late Night Fee', meaning: 'For late-night deliveries' },
+                      { key: 'packaging_fee', label: 'Packaging Fee',  meaning: 'Charge for special packaging' },
                       { key: 'cod_fee',       label: 'COD Fee',        meaning: 'Cash on Delivery handling charge' },
                     ].map(c => (
                       <ChargeRow key={c.key} label={c.label} meaning={c.meaning}
@@ -762,6 +764,7 @@ export function SettingsPage() {
 
                 {/* ── Order Sound (this browser only, saves instantly) ── */}
                 {activeTab === 'sound' && <OrderSoundSettingsPanel />}
+                {activeTab === 'posters' && <PromoPostersPanel />}
 
                 {/* ── Show OTP ── */}
                 {activeTab === 'otp' && (

@@ -39,7 +39,7 @@ export function RestaurantAdminsTable() {
       <div className="flex items-center gap-2 mb-3">
         <Store size={16} className="text-[#EA580C]" />
         <h2 className="font-semibold text-slate-800">Restaurant Admins</h2>
-        <span className="text-xs text-slate-400">· sirf apne restaurant ke orders, menu aur kamai dekhte hain</span>
+        <span className="text-xs text-slate-400">· can only see their own restaurant's orders, menu and earnings</span>
       </div>
 
       {error && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{error}</p>}
@@ -67,7 +67,7 @@ export function RestaurantAdminsTable() {
               )}
               {!isLoading && !isError && staff.length === 0 && (
                 <tr><td colSpan={6} className="px-5 py-8 text-center text-sm text-slate-400">
-                  Abhi koi restaurant admin nahi — “Invite Admin” me role “Restaurant Admin” chuno.
+                  No restaurant admins yet — choose the “Restaurant Admin” role in “Invite Admin”.
                 </td></tr>
               )}
               {staff.map(s => (
@@ -101,7 +101,7 @@ export function RestaurantAdminsTable() {
                           <KeyRound size={13} />
                         </button>
                         <button title="Delete login" disabled={busy === s.id}
-                          onClick={() => window.confirm(`${s.name} ka login delete karna hai?`) && act(s, () => foodApi.removeStaff(s.restaurantId, s.id))}
+                          onClick={() => window.confirm(`Delete login for ${s.name}?`) && act(s, () => foodApi.removeStaff(s.restaurantId, s.id))}
                           className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500">
                           <Trash2 size={13} />
                         </button>

@@ -373,7 +373,7 @@ export function BannerListPage() {
     finally { setDeleting(null); }
   };
 
-  const filtered = filterSection === 'all' ? banners : banners.filter(b => b.section === filterSection);
+  const filtered = filterSection === 'all' ? banners.filter(b => b.section !== 'order_tracking') : banners.filter(b => b.section === filterSection);
   const liveCount = banners.filter(b => b.isActive).length;
 
   return (

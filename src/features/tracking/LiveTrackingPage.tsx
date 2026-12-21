@@ -1,19 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { MapPin, Bike, RefreshCw, Circle, Package } from 'lucide-react';
+import { MapPin, Bike, RefreshCw, Circle } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
-import api from '../../lib/api';
-
-interface RiderLocation {
-  id: number;
-  name: string;
-  mobile: string;
-  isOnline: boolean;
-  currentLat: number | null;
-  currentLng: number | null;
-  locationUpdatedAt: string | null;
-  status: string;
-  activeOrder?: { id: number; status: string; total: number } | null;
-}
+import { riderApi, type Rider } from '../riders/api';
 
 function StatusDot({ online }: { online: boolean }) {
   return (
@@ -22,20 +10,22 @@ function StatusDot({ online }: { online: boolean }) {
 }
 
 export function LiveTrackingPage() {
-  const [riders, setRiders]   = useState<RiderLocation[]>([]);
+  const [riders, setRiders]   = useState<Rider[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
-  const [selected, setSelected] = useState<RiderLocation | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const selected = riders.find(rider => rider.id === selectedId);
 
   const load = useCallback(() => {
     setLoading(true);
-    api.get('/api/admin/riders?limit=200')
-      .then(r => {
-        const list = Array.isArray(r.data) ? r.data : (r.data.rows ?? []);
+    riderApi.getAll()
+      .then(list => {
         setRiders(list);
+        setLoadFailed(false);
         setLastRefresh(new Date());
       })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -82,13 +72,16 @@ export function LiveTrackingPage() {
             </button>
           </div>
           <div className="divide-y divide-slate-50 max-h-[500px] overflow-y-auto">
+            {loadFailed && (
+              <div role="status" className="px-4 py-3 text-sm text-red-600">Could not refresh riders. Try again.</div>
+            )}
             {loading && riders.length === 0 ? (
               <div className="py-10 text-center text-slate-300 text-sm">Loading...</div>
-            ) : riders.length === 0 ? (
+            ) : loadFailed && riders.length === 0 ? null : riders.length === 0 ? (
               <div className="py-10 text-center text-slate-300 text-sm">No riders found</div>
             ) : (
               [...online, ...offline].map(r => (
-                <button key={r.id} onClick={() => setSelected(r === selected ? null : r)}
+                <button key={r.id} onClick={() => setSelectedId(r.id === selectedId ? null : r.id)}
                   className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${selected?.id === r.id ? 'bg-orange-50' : 'hover:bg-slate-50'}`}>
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${r.isOnline ? 'bg-green-100' : 'bg-slate-100'}`}>
                     <Bike size={16} className={r.isOnline ? 'text-green-600' : 'text-slate-400'} />

@@ -1,7 +1,7 @@
 import api from '../../lib/api';
 
 export type BgType = 'orange-tint' | 'teal-tint' | 'blue-tint' | 'emerald-tint' | 'rose-tint' | 'purple-tint';
-export type BannerSection = 'hero' | 'promo';
+export type BannerSection = 'hero' | 'promo' | 'order_tracking';
 export type BannerPlatform = 'both' | 'web' | 'app';
 
 export interface Banner {
