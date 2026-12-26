@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Star, Bike, MapPin, Phone, Edit2, Trash2, Loader2, AlertCircle, X, Search, Wifi, WifiOff, TrendingUp, ShieldCheck } from 'lucide-react';
+import { History, Plus, Star, Bike, MapPin, Phone, Edit2, Trash2, Loader2, AlertCircle, X, Search, Wifi, WifiOff, TrendingUp, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { usePermission } from '../../hooks/usePermission';
 import { riderApi, Rider, RiderPayload } from './api';
 import { KycModal } from './KycModal';
+import { RiderHistoryModal } from './RiderHistoryModal';
 import { darkStoreApi, DarkStore } from '../dark-stores/api';
 
 // ── Modal ─────────────────────────────────────────────────
@@ -175,6 +176,7 @@ export function RiderListPage() {
   const [storeFilter, setStoreFilter] = useState<number | undefined>();
   const [modal, setModal] = useState<{ open: boolean; rider?: Rider | null }>({ open: false });
   const [kycRider, setKycRider] = useState<Rider | null>(null);
+  const [historyRider, setHistoryRider] = useState<Rider | null>(null);
 
   useEffect(() => { darkStoreApi.getAll().then(setStores).catch(() => {}); }, []);
 
@@ -326,6 +328,10 @@ export function RiderListPage() {
                 </div>
               )}
 
+              <Button variant="outline" size="sm" className="w-full mb-2" onClick={() => setHistoryRider(rider)}>
+                <History size={12} /> Order history
+              </Button>
+
               {can('riders.edit') && (
                 <div className="flex gap-2 pt-3 border-t border-slate-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity">
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => setKycRider(rider)}>
@@ -348,6 +354,10 @@ export function RiderListPage() {
         <RiderModal rider={modal.rider} stores={stores}
           onClose={() => setModal({ open: false })}
           onSave={() => { setModal({ open: false }); load(); }} />
+      )}
+
+      {historyRider && (
+        <RiderHistoryModal rider={historyRider} onClose={() => setHistoryRider(null)} />
       )}
 
       {kycRider && (

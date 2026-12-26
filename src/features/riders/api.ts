@@ -68,6 +68,35 @@ export interface RiderPayload {
   serviceRadius?: number;
 }
 
+export interface RiderHistoryOrder {
+  id: number;
+  orderType: 'grocery' | 'print' | 'food';
+  status: string;
+  customerName: string | null;
+  customerMobile: string | null;
+  pickupName: string | null;
+  total: number;
+  paymentMethod: string | null;
+  paymentStatus: string | null;
+  cashCollected: boolean;
+  earning: number;
+  createdAt: string;
+  assignedAt: string | null;
+  deliveredAt: string | null;
+}
+
+export interface RiderHistory {
+  orders: RiderHistoryOrder[];
+  total: number;
+  page: number;
+  pages: number;
+  summary: {
+    assigned: number; delivered: number; cancelled: number; active: number;
+    earnings: number; cashCollected: number; sales: number;
+    offers: { accepted: number; rejected: number; expired: number; lost: number };
+  };
+}
+
 export const riderApi = {
   getAll: (params?: { storeId?: number; status?: string; search?: string }) =>
     api.get<{ riders: Rider[] }>('/api/admin/riders', { params }).then(r => r.data.riders),
@@ -86,6 +115,10 @@ export const riderApi = {
 
   setPassword: (id: number, password: string) =>
     api.patch(`/api/admin/riders/${id}/set-password`, { password }).then(r => r.data),
+
+  /** Every order assigned to this rider, with totals. status: active|delivered|cancelled */
+  history: (id: number, params?: { status?: string; page?: number; limit?: number }) =>
+    api.get<RiderHistory>(`/api/admin/riders/${id}/orders`, { params }).then(r => r.data),
 
   // ── KYC review ──────────────────────────────────────────
   documents: (id: number) =>
