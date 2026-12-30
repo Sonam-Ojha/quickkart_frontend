@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { IDLE_NOTICE_KEY } from '../../hooks/useIdleLogout';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Zap, User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
@@ -11,6 +12,10 @@ import { partnerApi } from '../partner/api';
 import { usePartnerStore } from '../partner/partner.store';
 import { sellerApi } from '../seller-panel/api';
 import { useSellerStore } from '../seller-panel/seller.store';
+import { storeApi } from '../store-panel/api';
+import { useStoreAuth } from '../store-panel/store.store';
+
+interface PanelChoice { key: string; kind: string; name: string; enter: () => void }
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -18,20 +23,28 @@ export function LoginPage() {
   const login = useAuthStore(s => s.login);
   const partnerLogin = usePartnerStore(s => s.login);
   const sellerLogin = useSellerStore(s => s.login);
+  const storeLogin = useStoreAuth(s => s.login);
+  // Set when one mobile + password opens more than one panel — the person picks which.
+  const [choices, setChoices] = useState<PanelChoice[] | null>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  // Set by useIdleLogout when the admin was signed out for being inactive.
+  const [error, setError] = useState(() => {
+    if (sessionStorage.getItem(IDLE_NOTICE_KEY) !== '1') return '';
+    sessionStorage.removeItem(IDLE_NOTICE_KEY);
+    return 'You were signed out after 15 minutes of inactivity. Please sign in again.';
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      // No '@' → a restaurant partner's or grocery seller's mobile number;
-      // send them to their own panel. A mobile is only ever one of the two.
+      // No '@' → a panel login by mobile number (restaurant, grocery shop or dark store);
+      // send them to their panel (or let them pick, if the number has several).
       const id = email.trim();
       if (!id.includes('@')) {
         const digits = id.replace(/\D/g, '');
@@ -40,18 +53,31 @@ export function LoginPage() {
           return;
         }
         const mobile = digits.slice(-10);
-        try {
-          const r = await partnerApi.login(mobile, password);
-          partnerLogin(r.token, r.staff, r.restaurant);
-          navigate('/partner', { replace: true });
-          return;
-        } catch (err: any) {
-          if (err?.response?.status !== 401) throw err;
+        // One person can run several things (a restaurant AND a dark store…) on the same number.
+        // Try every panel at once; only the ones whose password matches come back.
+        const [partner, shop, store] = await Promise.allSettled([
+          partnerApi.login(mobile, password),
+          sellerApi.login(mobile, password),
+          storeApi.login(mobile, password),
+        ]);
+        const found: PanelChoice[] = [];
+        if (partner.status === 'fulfilled') {
+          const r = partner.value;
+          found.push({ key: 'partner', kind: 'Restaurant', name: r.restaurant?.name ?? 'Restaurant panel', enter: () => { partnerLogin(r.token, r.staff, r.restaurant); navigate('/partner', { replace: true }); } });
         }
-        const s = await sellerApi.login(mobile, password);
-        sellerLogin(s.token, s.staff, s.seller);
-        navigate('/seller', { replace: true });
-        return;
+        if (shop.status === 'fulfilled') {
+          const r = shop.value;
+          found.push({ key: 'seller', kind: 'Grocery shop', name: r.seller?.name ?? 'Shop panel', enter: () => { sellerLogin(r.token, r.staff, r.seller); navigate('/seller', { replace: true }); } });
+        }
+        if (store.status === 'fulfilled') {
+          const r = store.value;
+          found.push({ key: 'store', kind: 'Dark store', name: r.store?.name ?? 'Store panel', enter: () => { storeLogin(r.token, r.staff, r.store); navigate('/store', { replace: true }); } });
+        }
+        if (found.length === 1) { found[0].enter(); return; }
+        if (found.length > 1) { setChoices(found); return; }
+        // Nothing matched: show a useful reason — a switched-off login or no connection beats "wrong password".
+        const failures = [partner, shop, store].flatMap(x => (x.status === 'rejected' ? [x.reason] : []));
+        throw failures.find(e => !e?.response || e.response.status !== 401) ?? failures[failures.length - 1];
       }
       const data = await authApi.login({ email: id, password });
       login(data.user, data.token);
@@ -143,6 +169,19 @@ export function LoginPage() {
             </div>
           )}
 
+          {choices ? (
+            <div className="space-y-3">
+              <p className="text-sm text-slate-600">This number has more than one panel. Which one do you want to open?</p>
+              {choices.map(c => (
+                <button key={c.key} type="button" onClick={c.enter}
+                  className="w-full text-left rounded-xl border border-slate-200 bg-white px-4 py-3 hover:border-[#EA580C] hover:bg-orange-50 transition-colors">
+                  <span className="block text-[11px] font-bold uppercase tracking-wide text-[#EA580C]">{c.kind}</span>
+                  <span className="block font-semibold text-slate-900">{c.name}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => { setChoices(null); setPassword(''); }} className="text-sm text-slate-500 underline">Use a different login</button>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">Email or mobile number</label>
@@ -202,6 +241,7 @@ export function LoginPage() {
               ) : 'Sign in'}
             </Button>
           </form>
+          )}
 
 
           <p className="text-center text-xs text-slate-400 mt-6">

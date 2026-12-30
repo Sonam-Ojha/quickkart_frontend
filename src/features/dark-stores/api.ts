@@ -1,4 +1,5 @@
 import api from '../../lib/api';
+import type { RestaurantStaff } from '../food/api';
 
 export interface DarkStore {
   id: number;
@@ -52,4 +53,14 @@ export const darkStoreApi = {
 
   remove: (id: number) =>
     api.delete(`/api/admin/dark-stores/${id}`).then(r => r.data),
+
+  // Logins for the people who run this store's stock + products (store panel).
+  staff: (id: number) =>
+    api.get<{ staff: RestaurantStaff[] }>(`/api/admin/dark-stores/${id}/staff`).then(r => r.data.staff),
+  createStaff: (id: number, data: { name: string; mobile: string; password: string }) =>
+    api.post(`/api/admin/dark-stores/${id}/staff`, data).then(r => r.data.staff),
+  updateStaff: (id: number, staffId: number, data: { name?: string; password?: string; isActive?: boolean }) =>
+    api.patch(`/api/admin/dark-stores/${id}/staff/${staffId}`, data).then(r => r.data.staff),
+  removeStaff: (id: number, staffId: number) =>
+    api.delete(`/api/admin/dark-stores/${id}/staff/${staffId}`).then(r => r.data),
 };

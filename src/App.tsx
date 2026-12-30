@@ -28,6 +28,9 @@ const SellerListPage        = lazy(() => import('./features/sellers/SellerListPa
 const ApprovalsPage         = lazy(() => import('./features/sellers/ApprovalsPage').then(m => ({ default: m.ApprovalsPage })));
 const PartnerPayoutsPage    = lazy(() => import('./features/sellers/PartnerPayoutsPage').then(m => ({ default: m.PartnerPayoutsPage })));
 // Grocery seller panel (separate login, no admin shell)
+// Dark-store staff panel (separate login, one store)
+const StoreLayout           = lazy(() => import('./features/store-panel/StoreLayout').then(m => ({ default: m.StoreLayout })));
+const StoreProductsPage     = lazy(() => import('./features/store-panel/StoreProductsPage').then(m => ({ default: m.StoreProductsPage })));
 const SellerLayout          = lazy(() => import('./features/seller-panel/SellerLayout').then(m => ({ default: m.SellerLayout })));
 const SellerDashboardPage   = lazy(() => import('./features/seller-panel/SellerDashboardPage').then(m => ({ default: m.SellerDashboardPage })));
 const SellerProductsPage    = lazy(() => import('./features/seller-panel/SellerProductsPage').then(m => ({ default: m.SellerProductsPage })));
@@ -89,6 +92,10 @@ export default function App() {
               <Route path="menu"       element={<PartnerMenuPage />} />
               <Route path="restaurant" element={<Navigate to="/partner/settings" replace />} />
               <Route path="earnings"   element={<PartnerEarningsPage />} />
+            </Route>
+
+            <Route path="/store" element={<StoreLayout />}>
+              <Route index element={<StoreProductsPage />} />
             </Route>
 
             <Route path="/seller" element={<SellerLayout />}>

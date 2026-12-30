@@ -14,6 +14,9 @@ import { catalogApi, Product, ProductPayload, Category, StoreVisibilityItem } fr
 import api from '../../lib/api';
 import ImageUploadField from '../../components/common/ImageUploadField';
 import ImageGalleryField from '../../components/common/ImageGalleryField';
+import { storeApi, ProductFilter, StoreProduct } from '../store-panel/api';
+import { StoreProductModal, StockCell, errMsg } from '../store-panel/StoreProductParts';
+import { Switch } from '../food/RestaurantListPage';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -958,7 +961,24 @@ type ModalState =
   | { type: 'single'; product?: Product | null }
   | { type: 'multi' }
   | { type: 'excel' }
-  | { type: 'bulk-images' };
+  | { type: 'bulk-images' }
+  | { type: 'store-product'; product: StoreProduct | null };   // store mode: add / edit the store's own product
+
+// Store mode (dark-store staff): same page, different data source and actions.
+// The Product type is in paise, the store API speaks rupees.
+type StoreRow = Product & { _s: StoreProduct };
+const STORE_FILTERS: { key: ProductFilter; label: string; count?: 'selling' | 'out' | 'low' | 'hidden' }[] = [
+  { key: 'selling', label: 'Selling now', count: 'selling' },
+  { key: 'low', label: 'Low stock', count: 'low' },
+  { key: 'out', label: 'Out of stock', count: 'out' },
+  { key: 'hidden', label: 'Hidden', count: 'hidden' },
+  { key: 'all', label: 'All products' },
+];
+const toStoreRow = (p: StoreProduct): StoreRow => ({
+  id: p.id, name: p.name, categoryId: p.categoryId, category: p.category ?? undefined, brand: p.brand, unit: p.unit,
+  mrp: Math.round(p.mrp * 100), price: Math.round(p.price * 100), imageUrl: p.imageUrl, images: p.images,
+  tag: null, isActive: p.isActive, _s: p,
+});
 
 async function exportProductsCSV(products: Product[]) {
   const xl = await import('xlsx');
@@ -975,7 +995,7 @@ async function exportProductsCSV(products: Product[]) {
   xl.writeFile(wb, `products-${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
-export function ProductListPage() {
+export function ProductListPage({ store = false }: { store?: boolean } = {}) {
   const { can } = usePermission();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -996,22 +1016,36 @@ export function ProductListPage() {
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [notice, setNotice] = useState('');
   const [selectingAll, setSelectingAll] = useState(false);
+  const [status, setStatus] = useState<ProductFilter>('selling');           // store mode only
+  const [counts, setCounts] = useState({ selling: 0, out: 0, low: 0, hidden: 0 });
+  const [busyId, setBusyId] = useState<number | null>(null);
 
 
   const loadCategories = useCallback(async () => {
-    try { setCategories(await catalogApi.getCategories()); } catch {}
-  }, []);
-
-  const loadProducts = useCallback(async () => {
-    setLoading(true); setError('');
     try {
+      setCategories(store
+        ? (await storeApi.categories()).map(c => ({ ...c, icon: null })) as unknown as Category[]
+        : await catalogApi.getCategories());
+    } catch {}
+  }, [store]);
+
+  // silent: refresh in place (no spinner, scroll stays) after a quick edit on a card.
+  const loadProducts = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError('');
+    try {
+      if (store) {
+        const r = await storeApi.products({ filter: status, q: search.trim() || undefined, categoryId: categoryFilter, page, limit: LIMIT });
+        setProducts(r.products.map(toStoreRow)); setTotal(r.total); setCounts(r.counts);
+        return;
+      }
       const res = await catalogApi.getProducts({ categoryId: categoryFilter, search: search || undefined, activeOnly: activeOnly || undefined, page, limit: LIMIT });
       setProducts(res.products); setTotal(res.total);
       setSelected(new Set());
     } catch (err: any) {
       setError(err?.response?.data?.message ?? 'Failed to load products');
     } finally { setLoading(false); }
-  }, [categoryFilter, search, activeOnly, page]);
+  }, [categoryFilter, search, activeOnly, page, status, store]);
 
   useEffect(() => { loadCategories(); }, [loadCategories]);
   useEffect(() => { loadProducts(); }, [loadProducts]);
@@ -1027,7 +1061,7 @@ export function ProductListPage() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await catalogApi.deleteProduct(deleteTarget.id);
+      await (store ? storeApi.removeProduct(deleteTarget.id) : catalogApi.deleteProduct(deleteTarget.id));
       setDeleteTarget(null); loadProducts();
     } catch (err: any) {
       setError(err?.response?.data?.message ?? 'Delete failed');
@@ -1080,10 +1114,14 @@ export function ProductListPage() {
     <div>
       <PageHeader
         title="Products"
-        subtitle={loading ? 'Loading...' : `${total} products`}
-        breadcrumbs={[{ label: 'Home' }, { label: 'Catalog' }, { label: 'Products' }]}
+        subtitle={loading ? 'Loading...' : store ? `${total} products` : `${total} products`}
+        breadcrumbs={store ? [{ label: 'Home' }, { label: 'Products' }] : [{ label: 'Home' }, { label: 'Catalog' }, { label: 'Products' }]}
         action={
-          can('catalog.edit') && (
+          store ? (
+            <Button size="sm" onClick={() => setModal({ type: 'store-product', product: null })}>
+              <Plus size={14} /> Add Product
+            </Button>
+          ) : can('catalog.edit') && (
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => exportProductsCSV(products)} disabled={products.length === 0}>
                 <Download size={14} /> Export Excel
@@ -1125,10 +1163,21 @@ export function ProductListPage() {
           <Input placeholder="Search products..." className="pl-9" value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }} />
         </div>
-        <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 cursor-pointer">
-          <input type="checkbox" checked={activeOnly} onChange={e => { setActiveOnly(e.target.checked); setPage(1); }} className="accent-[#EA580C]" />
-          Active only
-        </label>
+        {store ? (
+          <div className="flex gap-1 bg-white border border-slate-200 rounded-lg p-1 overflow-x-auto max-w-full">
+            {STORE_FILTERS.map(f => (
+              <button key={f.key} onClick={() => { setStatus(f.key); setPage(1); }}
+                className={`px-3 py-1 rounded-md text-sm font-medium whitespace-nowrap ${status === f.key ? 'bg-[#EA580C] text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                {f.label}{f.count && <span className="opacity-70"> {counts[f.count]}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 cursor-pointer">
+            <input type="checkbox" checked={activeOnly} onChange={e => { setActiveOnly(e.target.checked); setPage(1); }} className="accent-[#EA580C]" />
+            Active only
+          </label>
+        )}
         {can('catalog.edit') && products.length > 0 && !loading && (
           <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 cursor-pointer">
             <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} className="accent-[#EA580C]" />
@@ -1246,6 +1295,8 @@ export function ProductListPage() {
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">
                   {product.category?.name ?? 'Uncategorised'}
                 </span>
+                {store && (product as StoreRow)._s.own && <span className="ml-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">My product</span>}
+                {store && (product as StoreRow)._s.hidden && <span className="ml-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Hidden here</span>}
                 <h3 className="font-semibold text-slate-800 mt-2 mb-0.5 text-sm leading-snug">{product.name}</h3>
                 <p className="text-xs text-slate-400">{product.brand}{product.brand && product.unit ? ' · ' : ''}{product.unit}</p>
                 <div className="flex items-center gap-2 mt-3">
@@ -1253,6 +1304,22 @@ export function ProductListPage() {
                   {product.mrp !== product.price && (
                     <span className="text-xs text-slate-400 line-through">{money(product.mrp)}</span>
                   )}
+                  {store ? (
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <span className={`text-[10px] font-medium ${(product as StoreRow)._s.hidden ? 'text-slate-400' : 'text-green-600'}`}>
+                        {(product as StoreRow)._s.hidden ? 'Hidden' : 'Showing'}
+                      </span>
+                      <Switch on={!(product as StoreRow)._s.hidden} label={(product as StoreRow)._s.hidden ? 'Hidden for your store' : 'Showing at your store'}
+                        busy={busyId === product.id}
+                        onClick={async () => {
+                          const sp = (product as StoreRow)._s;
+                          setBusyId(product.id); setError('');
+                          try { await storeApi.setHidden(sp.id, !sp.hidden); await loadProducts(true); }
+                          catch (err) { setError(errMsg(err, 'Could not update the product')); }
+                          finally { setBusyId(null); }
+                        }} />
+                    </div>
+                  ) : (
                   <div className="ml-auto flex items-center gap-1.5">
                     <span className={`text-[10px] font-medium ${product.isActive ? 'text-green-600' : 'text-slate-400'}`}>
                       {product.isActive ? 'Active' : 'Inactive'}
@@ -1271,10 +1338,37 @@ export function ProductListPage() {
                       }`} />
                     </button>
                   </div>
+                  )}
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Manage stock → <a href="/catalog/inventory" className="text-orange-500 hover:underline">Inventory</a>
-                </p>
+                {store ? (
+                  <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-50">
+                    <span className="text-[11px] text-slate-400">Stock</span>
+                    <StockCell p={(product as StoreRow)._s} onSaved={() => loadProducts(true)} />
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Manage stock → <a href="/catalog/inventory" className="text-orange-500 hover:underline">Inventory</a>
+                  </p>
+                )}
+                {store && (product as StoreRow)._s.own && (
+                  <div className="flex gap-2 mt-3 pt-3 border-t border-slate-50">
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => setModal({ type: 'store-product', product: (product as StoreRow)._s })}>
+                      <Edit2 size={12} /> Edit
+                    </Button>
+                    <Button variant="ghost" size="icon" className="text-red-500 hover:bg-red-50" onClick={() => setDeleteTarget(product)}>
+                      <Trash2 size={14} />
+                    </Button>
+                  </div>
+                )}
+                {store && !(product as StoreRow)._s.own && (product as StoreRow)._s.stockQty != null && (
+                  <button className="mt-2 text-[11px] text-slate-400 hover:text-slate-600 underline" disabled={busyId === product.id}
+                    onClick={async () => {
+                      setBusyId(product.id);
+                      try { await storeApi.removeStock(product.id); await loadProducts(true); }
+                      catch (err) { setError(errMsg(err, 'Could not clear the count')); }
+                      finally { setBusyId(null); }
+                    }}>Clear stock count</button>
+                )}
                 {can('catalog.edit') && (
                   <div className="flex gap-2 mt-3 pt-3 border-t border-slate-50">
                     <Button variant="outline" size="sm" className="flex-1" onClick={() => setModal({ type: 'single', product })}>
@@ -1305,6 +1399,7 @@ export function ProductListPage() {
         </div>
       )}
 
+      {modal.type === 'store-product' && <StoreProductModal product={modal.product} categories={categories as any} onClose={closeModal} onSaved={afterSave} />}
       {modal.type === 'single'       && <ProductModal product={modal.product} categories={categories} onClose={closeModal} onSave={afterSave} />}
       {modal.type === 'multi'        && <MultiAddModal categories={categories} onClose={closeModal} onSave={afterSave} />}
       {modal.type === 'excel'        && <ExcelImportModal categories={categories} onClose={closeModal} onSave={afterSave} />}

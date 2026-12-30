@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, MapPin, Package, Loader2, AlertCircle, Edit2, Trash2, X, ArrowRight } from 'lucide-react';
+import { Plus, MapPin, Package, Loader2, AlertCircle, Edit2, Trash2, X, ArrowRight, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
@@ -7,6 +7,11 @@ import { Input } from '../../components/ui/input';
 import { usePermission } from '../../hooks/usePermission';
 import api from '../../lib/api';
 import { darkStoreApi, DarkStore, DarkStorePayload } from './api';
+import { StaffLoginsModal, StaffOps } from '../food/StaffLoginsModal';
+
+const storeStaffOps: StaffOps = {
+  list: darkStoreApi.staff, create: darkStoreApi.createStaff, update: darkStoreApi.updateStaff, remove: darkStoreApi.removeStaff,
+};
 
 // ── Modal ─────────────────────────────────────────────────
 
@@ -183,6 +188,7 @@ export function DarkStoreListPage() {
   const [error, setError] = useState('');
   const [modal, setModal] = useState<{ open: boolean; store?: DarkStore | null }>({ open: false });
   const [deleteTarget, setDeleteTarget] = useState<DarkStore | null>(null);
+  const [staffFor, setStaffFor] = useState<DarkStore | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
@@ -306,6 +312,9 @@ export function DarkStoreListPage() {
                   </Button>
                   {can('dark_stores.edit') && (
                     <>
+                      <Button variant="ghost" size="icon" className="text-slate-400 hover:bg-slate-100" title="Store staff logins" aria-label="Store staff logins" onClick={() => setStaffFor(store)}>
+                        <Users size={14} />
+                      </Button>
                       <Button variant="ghost" size="icon" className="text-slate-400 hover:bg-slate-100" onClick={() => setModal({ open: true, store })}>
                         <Edit2 size={14} />
                       </Button>
@@ -326,6 +335,11 @@ export function DarkStoreListPage() {
       )}
       {deleteTarget && (
         <DeleteConfirm name={deleteTarget.name} onConfirm={handleDelete} onClose={() => setDeleteTarget(null)} loading={deleting} />
+      )}
+      {staffFor && (
+        <StaffLoginsModal restaurant={staffFor} ops={storeStaffOps} onClose={() => setStaffFor(null)}
+          blurb="These people sign in to the store panel and manage this store's stock, which products show here, and products of their own — for this store only."
+          emptyText="No logins yet — add the shopkeeper or store manager so they can update stock and products." />
       )}
     </div>
   );
