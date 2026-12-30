@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { requestNotificationPermission, listenForegroundMessages } from '../../lib/firebase';
 import api from '../../lib/api';
+import { useIdleLogout } from '../../hooks/useIdleLogout';
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
@@ -25,6 +26,9 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const isDesktop = useIsDesktop();
   const location = useLocation();
+
+  // Sign out after 15 minutes of no activity.
+  useIdleLogout();
 
   // Request FCM permission once per session (handles already-logged-in admins)
   useEffect(() => {
