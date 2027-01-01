@@ -5,6 +5,8 @@ export interface InventoryRow {
   productId: number;
   storeId: number;
   stockQty: number;
+  /** Full days the stock lasts at the current pace. null = not selling. */
+  daysLeft?: number | null;
   product: {
     id: number;
     name: string;

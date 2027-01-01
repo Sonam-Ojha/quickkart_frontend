@@ -5,13 +5,15 @@ import { StatCard } from '../../components/common/StatCard';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { money, formatDate } from '../../lib/utils';
+import { usePermission } from '../../hooks/usePermission';
+import { useUrlState } from '../../hooks/useUrlState';
 import { customerApi, Customer, type CustomerListResponse } from './api';
 
 const displayName = (customer: Customer) => customer.name?.trim() || 'Unnamed';
 
 // ── Customer Detail Drawer ─────────────────────────────────
 
-function CustomerDrawer({ customer, onClose, onToggleBlock }: { customer: Customer; onClose: () => void; onToggleBlock: (c: Customer) => void }) {
+function CustomerDrawer({ customer, onClose, onToggleBlock }: { customer: Customer; onClose: () => void; onToggleBlock?: (c: Customer) => void }) {
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
@@ -55,13 +57,13 @@ function CustomerDrawer({ customer, onClose, onToggleBlock }: { customer: Custom
           </div>
 
           {/* Action */}
-          <Button
+          {onToggleBlock && <Button
             variant={customer.isActive ? 'outline' : 'default'}
             className={`w-full ${customer.isActive ? 'text-red-500 border-red-200 hover:bg-red-50' : 'bg-green-600 hover:bg-green-700 text-white'}`}
             onClick={() => onToggleBlock(customer)}
           >
             {customer.isActive ? <><Ban size={14} /> Block Customer</> : <><CheckCircle size={14} /> Unblock Customer</>}
-          </Button>
+          </Button>}
         </div>
       </div>
     </div>
@@ -77,6 +79,7 @@ const STATUS_OPTIONS = [
 ];
 
 export function CustomerListPage() {
+  const canEdit = usePermission().can('customers.edit');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [stats, setStats]         = useState<CustomerListResponse['stats']>();
   const [total, setTotal]         = useState(0);
@@ -84,8 +87,8 @@ export function CustomerListPage() {
   const [page, setPage]           = useState(1);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
-  const [search, setSearch]       = useState('');
-  const [status, setStatus]       = useState('all');
+  const [search, setSearch]       = useUrlState('search');
+  const [status, setStatus]       = useUrlState('status', 'all');
   const [selected, setSelected]   = useState<Customer | null>(null);
   const [toggling, setToggling]   = useState<number | null>(null);
 
@@ -246,7 +249,7 @@ export function CustomerListPage() {
                       >
                         <Eye size={14} />
                       </button>
-                      <button
+                      {canEdit && <button
                         className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 ${
                           c.isActive
                             ? 'hover:bg-red-50 text-slate-400 hover:text-red-500'
@@ -260,7 +263,7 @@ export function CustomerListPage() {
                           ? <Loader2 size={14} className="animate-spin" />
                           : c.isActive ? <Ban size={14} /> : <CheckCircle size={14} />
                         }
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -289,7 +292,7 @@ export function CustomerListPage() {
         <CustomerDrawer
           customer={selected}
           onClose={() => setSelected(null)}
-          onToggleBlock={handleToggleBlock}
+          onToggleBlock={canEdit ? handleToggleBlock : undefined}
         />
       )}
     </div>

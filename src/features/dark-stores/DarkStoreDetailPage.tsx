@@ -251,12 +251,12 @@ function RidersTab({ storeId, canEdit }: { storeId: number; canEdit: boolean }) 
                   {rider.status}
                 </button>
                 {canEdit && (
-                  <div className="flex gap-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => setModal({ open: true, rider })} className="w-6 h-6 rounded hover:bg-slate-200 flex items-center justify-center text-slate-400">
-                      <Edit2 size={11} />
+                  <div className="flex gap-1">
+                    <button onClick={() => setModal({ open: true, rider })} aria-label={`Edit ${rider.name}`} className="h-8 w-8 rounded-lg hover:bg-slate-200 flex items-center justify-center text-slate-600">
+                      <Edit2 size={15} />
                     </button>
-                    <button onClick={() => handleDelete(rider)} className="w-6 h-6 rounded hover:bg-red-100 flex items-center justify-center text-red-400">
-                      <Trash2 size={11} />
+                    <button onClick={() => handleDelete(rider)} aria-label={`Delete ${rider.name}`} className="h-8 w-8 rounded-lg hover:bg-red-100 flex items-center justify-center text-red-600">
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 )}

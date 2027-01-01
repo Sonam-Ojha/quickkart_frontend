@@ -10,6 +10,11 @@ import { catalogApi, Product } from '../catalog/api';
 
 const LOW_STOCK_THRESHOLD = 10;
 
+// Runs out by tomorrow. An empty shelf is already marked "Out of stock".
+const endingSoon = (r: InventoryRow) => r.stockQty > 0 && r.daysLeft != null && r.daysLeft <= 1;
+const lasts = ({ stockQty, daysLeft }: InventoryRow) =>
+  daysLeft == null || !stockQty ? '—' : daysLeft === 0 ? 'Ends today' : daysLeft === 1 ? 'Ends tomorrow' : `${daysLeft} days`;
+
 // ── Set Stock Modal ───────────────────────────────────────
 
 function SetStockModal({
@@ -88,6 +93,7 @@ export function InventoryPage() {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [endingOnly, setEndingOnly] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<{ open: boolean; row?: InventoryRow | null }>({ open: false });
@@ -137,12 +143,14 @@ export function InventoryPage() {
   };
 
   const lowStockCount = inventory.filter(r => r.stockQty < LOW_STOCK_THRESHOLD).length;
+  const ending = inventory.filter(endingSoon).length;
+  const shown = endingOnly ? inventory.filter(endingSoon) : inventory;
   const storeName = stores.find(s => s.id === selectedStore)?.name ?? '';
 
   const handleExportInventory = async () => {
     const xl = await import('xlsx');
     const ws = xl.utils.aoa_to_sheet([
-      ['Product ID', 'Name', 'Brand', 'Unit', 'Category', 'Stock Qty', 'Status', 'Store'],
+      ['Product ID', 'Name', 'Brand', 'Unit', 'Category', 'Stock Qty', 'Status', 'Lasts', 'Store'],
       ...inventory.map(r => [
         r.productId,
         r.product.name,
@@ -151,6 +159,7 @@ export function InventoryPage() {
         r.product.category?.name ?? '',
         r.stockQty,
         r.stockQty === 0 ? 'Out of Stock' : r.stockQty < LOW_STOCK_THRESHOLD ? 'Low Stock' : 'In Stock',
+        lasts(r),
         storeName,
       ]),
     ]);
@@ -207,6 +216,13 @@ export function InventoryPage() {
             {lowStockCount > 0 && <span className="bg-red-100 text-red-600 text-xs px-1.5 py-0.5 rounded-full font-medium">{lowStockCount}</span>}
           </label>
         </div>
+        <div className="flex items-end">
+          <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm cursor-pointer h-[38px]">
+            <input type="checkbox" checked={endingOnly} onChange={e => setEndingOnly(e.target.checked)} className="accent-[#EA580C]" />
+            <span className="text-slate-600">Ends by tomorrow</span>
+            {ending > 0 && <span className="bg-red-100 text-red-600 text-xs px-1.5 py-0.5 rounded-full font-medium">{ending}</span>}
+          </label>
+        </div>
       </div>
 
       {error && (
@@ -226,11 +242,10 @@ export function InventoryPage() {
           <div className="flex items-center justify-center py-16 text-slate-400">
             <Loader2 size={22} className="animate-spin mr-2" /> Loading...
           </div>
-        ) : inventory.length === 0 ? (
+        ) : shown.length === 0 ? (
           <div className="text-center py-16 text-slate-400">
             <Package size={36} className="mx-auto mb-3 text-slate-200" />
-            <p className="font-medium">No inventory entries</p>
-            <p className="text-sm mt-1">Add products to this store using the button above</p>
+            <p className="font-medium">{endingOnly ? 'Nothing ends by tomorrow' : 'No inventory entries'}</p>
           </div>
         ) : (
           <div className="overflow-x-auto" data-scroll>
@@ -240,11 +255,12 @@ export function InventoryPage() {
                   <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Product</th>
                   <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide hidden md:table-cell">Category</th>
                   <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Stock</th>
+                  <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Lasts</th>
                   {can('catalog.edit') && <th className="px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {inventory.map(row => (
+                {shown.map(row => (
                   <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-3 sm:px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -279,6 +295,7 @@ export function InventoryPage() {
                         )}
                       </div>
                     </td>
+                    <td className={`whitespace-nowrap px-3 sm:px-5 py-3.5 font-medium ${endingSoon(row) ? 'text-red-600' : 'text-slate-600'}`}>{lasts(row)}</td>
                     {can('catalog.edit') && (
                       <td className="px-3 sm:px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1">

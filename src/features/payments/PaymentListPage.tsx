@@ -1,144 +1,138 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Search, Download, Loader2, AlertCircle, ChevronLeft, ChevronRight, CreditCard, CheckCircle2, Clock, XCircle, Ban, RotateCcw, TrendingUp } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Ban, CircleCheck, CircleX, Clock, CreditCard, Download, IndianRupee, Loader2, RotateCcw, Search, Undo2 } from 'lucide-react';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorNote } from '../../components/common/ErrorNote';
+import { FilterButton, FilterPanel } from '../../components/common/Filters';
 import { PageHeader } from '../../components/common/PageHeader';
-import { StatusBadge } from '../../components/common/StatusBadge';
+import { Pagination } from '../../components/common/Pagination';
 import { StatCard } from '../../components/common/StatCard';
+import { StatusBadge } from '../../components/common/StatusBadge';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { rupees, formatDateTime } from '../../lib/utils';
-import { paymentApi, Payment, PaymentStats } from './api';
+import { useDebounced } from '../../hooks/useDebounced';
+import { usePermission } from '../../hooks/usePermission';
+import { useUrlState } from '../../hooks/useUrlState';
+import { allPages, downloadCSV, type Column } from '../../lib/csv';
+import { cn, formatDateTime, rupees } from '../../lib/utils';
+import { paymentApi, type Payment, type PaymentStats } from './api';
+import { RefundButton } from './RefundButton';
 
-const GATEWAYS = ['all','razorpay','paytm','phonepe','upi','wallet','cod'];
-const STATUSES = [
-  { v:'all',      l:'All' },
-  { v:'paid',     l:'Paid' },
-  { v:'pending',  l:'Pending' },
-  { v:'failed',   l:'Failed' },
-  { v:'refunded', l:'Refunded' },
-  { v:'cancelled', l:'Cancelled' },
+const GATEWAYS: Record<string, string> = { cod: 'Cash', razorpay: 'Online', upi: 'UPI QR', wallet: 'Wallet', paytm: 'Paytm', phonepe: 'PhonePe' };
+
+// The numbers on top are also the filters.
+const STATUSES: { status: string; stat: keyof PaymentStats; label: string; icon: typeof Clock }[] = [
+  { status: 'refund_due', stat: 'refundDue', label: 'Refund due', icon: Undo2 },
+  { status: 'pending',    stat: 'pending',   label: 'Pending',    icon: Clock },
+  { status: 'paid',       stat: 'paid',      label: 'Paid',       icon: CircleCheck },
+  { status: 'refunded',   stat: 'refunded',  label: 'Refunded',   icon: RotateCcw },
+  { status: 'failed',     stat: 'failed',    label: 'Failed',     icon: CircleX },
+  { status: 'cancelled',  stat: 'cancelled', label: 'Cancelled',  icon: Ban },
 ];
-const GATEWAY_COLORS: Record<string, string> = {
-  razorpay:'bg-blue-50 text-blue-700', paytm:'bg-sky-50 text-sky-700',
-  phonepe:'bg-purple-50 text-purple-700', upi:'bg-green-50 text-green-700',
-  wallet:'bg-teal-50 text-[#0F766E]', cod:'bg-amber-50 text-amber-700',
-};
+
+const EXPORT_COLUMNS: Column<Payment>[] = [
+  ['Order ID', p => p.orderId],
+  ['Date', p => formatDateTime(p.created_at)],
+  ['Customer', p => p.order?.customer?.name ?? ''],
+  ['Method', p => GATEWAYS[p.gateway] ?? p.gateway],
+  ['Transaction', p => p.txnId ?? ''],
+  ['Status', p => p.status],
+  ['Amount', p => p.amount],
+  ['Refunded', p => p.refundedAmount ?? 0],
+  ['Refund due', p => p.refundDue ?? 0],
+];
 
 export function PaymentListPage() {
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [stats, setStats]       = useState<PaymentStats | null>(null);
-  const [total, setTotal]       = useState(0);
-  const [pages, setPages]       = useState(1);
-  const [page, setPage]         = useState(1);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState('');
-  const [search, setSearch]     = useState('');
-  const [status, setStatus]     = useState('all');
-  const [gateway, setGateway]   = useState('all');
+  const { can } = usePermission();
+  const [search, setSearch] = useUrlState('search');
+  const [status, setStatus] = useUrlState('status', 'all');
+  const [gateway, setGateway] = useUrlState('gateway', 'all');
+  const [page, setPage] = useState(1);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const term = useDebounced(search.trim());
+  useEffect(() => { setPage(1); }, [term, status, gateway]);
 
-  useEffect(() => { paymentApi.getStats().then(setStats).catch(() => {}); }, []);
+  const filters = { status, gateway, search: term || undefined };
+  const { data, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: ['payments', 'list', filters, page],
+    queryFn: () => paymentApi.getAll({ ...filters, page }),
+    placeholderData: keepPreviousData,
+  });
+  const { data: stats } = useQuery({ queryKey: ['payments', 'stats'], queryFn: paymentApi.getStats });
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const handleExport = async () => {
+    setExporting(true); setExportFailed(false);
     try {
-      const d = await paymentApi.getAll({ status: status !== 'all' ? status : undefined, gateway: gateway !== 'all' ? gateway : undefined, search: search || undefined, page });
-      setPayments(d.payments); setTotal(d.total); setPages(d.pages);
-    } catch (e: any) { setError(e?.response?.data?.message ?? 'Failed to load'); }
-    finally { setLoading(false); }
-  }, [status, gateway, search, page]);
+      downloadCSV('payments', EXPORT_COLUMNS, await allPages(p => paymentApi.getAll({ ...filters, page: p, limit: 500 }).then(r => ({ rows: r.payments, pages: r.pages }))));
+    } catch { setExportFailed(true); }
+    finally { setExporting(false); }
+  };
 
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPage(1); }, [status, gateway, search]);
+  const label = STATUSES.find(s => s.status === status)?.label;
 
   return (
     <div>
-      <PageHeader title="Payments" subtitle={loading ? 'Loading...' : `${total} transactions`}
-        breadcrumbs={[{ label: 'Home' }, { label: 'Payments' }]}
-        action={<Button variant="outline" size="sm"><Download size={14} /> Export</Button>} />
+      <PageHeader title="Payments" action={<>
+        <FilterButton open={filterOpen} onClick={() => setFilterOpen(v => !v)} value={GATEWAYS[gateway]} />
+        <Button variant="outline" onClick={handleExport} disabled={exporting || !data?.total}>
+          {exporting ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />} Export
+        </Button>
+      </>} />
 
-      {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3 mb-5">
-          <StatCard label="Total" value={stats.total} icon={CreditCard} color="#475569" />
-          <StatCard label="Paid" value={stats.paid} icon={CheckCircle2} color="#16A34A" />
-          <StatCard label="Pending" value={stats.pending} icon={Clock} color="#F59E0B" />
-          <StatCard label="Failed" value={stats.failed} icon={XCircle} color="#DC2626" />
-          <StatCard label="Refunded" value={stats.refunded} icon={RotateCcw} color="#8B5CF6" />
-          <StatCard label="Cancelled" value={stats.cancelled} icon={Ban} color="#64748B" />
-          <StatCard label="Paid Payment Total" value={rupees(stats.revenue)} icon={TrendingUp} color="#0F766E" />
-        </div>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-5">
-        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-48 sm:max-w-sm">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <Input placeholder="Search txn, order ID or customer..." className="pl-9" value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
-        <select value={gateway} onChange={e => setGateway(e.target.value)}
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/20 capitalize">
-          {GATEWAYS.map(g => <option key={g} value={g}>{g === 'all' ? 'All Gateways' : g}</option>)}
-        </select>
-        <div className="flex gap-1.5 flex-wrap">
-          {STATUSES.map(s => (
-            <button key={s.v} onClick={() => setStatus(s.v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${status === s.v ? 'bg-[#EA580C] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-orange-200'}`}>
-              {s.l}
-            </button>
+      <FilterPanel open={filterOpen}>
+        <div className="flex flex-wrap gap-2">
+          {[['all', 'All methods'], ...Object.entries(GATEWAYS)].map(([value, name]) => (
+            <button key={value} type="button" aria-pressed={gateway === value} onClick={() => setGateway(value)} className={cn('chip', gateway === value && 'chip-on')}>{name}</button>
           ))}
         </div>
+      </FilterPanel>
+
+      {isError && <ErrorNote className="mb-4" onRetry={() => refetch()}>Payments did not load</ErrorNote>}
+      {exportFailed && <ErrorNote className="mb-4">Export failed. Try again.</ErrorNote>}
+
+      <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-4 2xl:grid-cols-7">
+        {STATUSES.map(s => (
+          <StatCard key={s.status} label={s.label} icon={s.icon} value={stats?.[s.stat]?.toLocaleString('en-IN') ?? '—'}
+            active={status === s.status} onClick={() => setStatus(status === s.status ? 'all' : s.status)} />
+        ))}
+        <StatCard label="Received" icon={IndianRupee} value={stats ? rupees(stats.revenue) : '—'} className="col-span-2 2xl:col-span-1" />
       </div>
 
-      {error && <div className="flex items-center gap-2 p-3 mb-4 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600"><AlertCircle size={14} />{error}</div>}
+      <div className="relative mb-4 sm:max-w-sm">
+        <Search size={16} className="pointer-events-none absolute inset-y-0 left-3 my-auto text-slate-500" aria-hidden="true" />
+        <input className="field pl-9" placeholder="Order, customer or transaction" aria-label="Search payments" value={search} onChange={e => setSearch(e.target.value)} />
+      </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
-        <div className="overflow-x-auto" data-scroll>
-          <table className="[&_th]:whitespace-nowrap w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/50">
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Txn ID</th>
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Order</th>
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide hidden md:table-cell">Customer</th>
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide hidden md:table-cell">Gateway</th>
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Amount</th>
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Status</th>
-                <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide hidden lg:table-cell">Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {loading ? (
-                <tr><td colSpan={7} className="py-20 text-center text-slate-400">
-                  <Loader2 size={22} className="animate-spin mx-auto mb-2" />Loading payments...
-                </td></tr>
-              ) : payments.length === 0 ? (
-                <tr><td colSpan={7} className="py-20 text-center text-slate-400">
-                  <CreditCard size={36} className="mx-auto mb-3 text-slate-200" /><p className="font-medium">No transactions found</p>
-                </td></tr>
-              ) : payments.map(p => (
-                <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="px-3 sm:px-5 py-3.5 font-mono text-xs text-slate-500">{p.txnId || `PAY-${p.id}`}</td>
-                  <td className="px-3 sm:px-5 py-3.5 font-semibold text-slate-800">#{p.orderId}</td>
-                  <td className="px-3 sm:px-5 py-3.5 hidden md:table-cell text-sm text-slate-600">{p.order?.customer?.name ?? '—'}</td>
-                  <td className="px-3 sm:px-5 py-3.5 hidden md:table-cell">
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${GATEWAY_COLORS[p.gateway] ?? 'bg-slate-100 text-slate-600'}`}>{p.gateway}</span>
-                  </td>
-                  <td className="px-3 sm:px-5 py-3.5 font-semibold text-slate-800">{rupees(p.amount)}</td>
-                  <td className="px-3 sm:px-5 py-3.5"><StatusBadge status={p.status} /></td>
-                  <td className="px-3 sm:px-5 py-3.5 hidden lg:table-cell text-xs text-slate-400">{formatDateTime(p.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {pages > 1 && (
-          <div className="flex items-center justify-between gap-3 px-3 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/30">
-            <span className="text-xs text-slate-400">Page {page} of {pages}</span>
-            <div className="flex gap-1.5 flex-wrap">
-              <Button variant="outline" size="sm" onClick={() => setPage(p => p-1)} disabled={page===1}><ChevronLeft size={14}/></Button>
-              <Button variant="outline" size="sm" onClick={() => setPage(p => p+1)} disabled={page===pages}><ChevronRight size={14}/></Button>
-            </div>
+      {!data ? !isError && <div className="card h-96 animate-pulse bg-slate-50" role="status" aria-label="Loading" /> : (
+        <Card title={label ? `${label} payments` : 'Payments'} icon={CreditCard} flush action={<span className="text-sm font-semibold text-slate-600">{data.total.toLocaleString('en-IN')}</span>}>
+          <div className={cn('overflow-x-auto transition-opacity', isPlaceholderData && 'opacity-60')}>
+            {!data.payments.length ? <EmptyState icon={CreditCard} text="No payments found" /> : (
+              <table className="data-table">
+                <thead>
+                  <tr><th>Order</th><th className="hidden sm:table-cell">Customer</th><th className="hidden md:table-cell">Method</th><th className="hidden xl:table-cell">Transaction</th><th className="!text-right">Amount</th><th>Status</th><th className="hidden lg:table-cell">Time</th></tr>
+                </thead>
+                <tbody>
+                  {data.payments.map(p => (
+                    <tr key={p.id}>
+                      <td className="font-bold text-slate-900">{can('orders.view') ? <Link to={`/orders?id=${p.orderId}`} className="hover:underline">#{p.orderId}</Link> : `#${p.orderId}`}</td>
+                      <td className="hidden max-w-[12rem] truncate font-medium text-slate-900 sm:table-cell">{p.order?.customer?.name ?? '—'}</td>
+                      <td className="hidden md:table-cell">{GATEWAYS[p.gateway] ?? p.gateway}</td>
+                      <td className="hidden max-w-[12rem] truncate text-slate-600 xl:table-cell" title={p.txnId ?? undefined}>{p.txnId ?? '—'}</td>
+                      <td className="whitespace-nowrap text-right font-semibold text-slate-900">{rupees(p.amount)}</td>
+                      <td><span className="flex flex-wrap items-center gap-2"><StatusBadge status={p.status} /><RefundButton paymentId={p.id} due={p.refundDue} orderId={p.orderId} customer={p.order?.customer?.name} /></span></td>
+                      <td className="hidden whitespace-nowrap text-slate-600 lg:table-cell">{formatDateTime(p.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
-        )}
-      </div>
+          <Pagination page={page} pages={data.pages} total={data.total} onPage={setPage} />
+        </Card>
+      )}
     </div>
   );
 }

@@ -1,644 +1,220 @@
-import { useState, useEffect } from 'react';
-import { Plus, Edit2, Globe, MapPin, Building2, Store, ToggleLeft, ToggleRight, X, Loader2, AlertCircle, Trash2, Package } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { MapPin, MapPinOff, Pencil, Plus, Store } from 'lucide-react';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorNote } from '../../components/common/ErrorNote';
+import { Modal } from '../../components/common/Modal';
 import { PageHeader } from '../../components/common/PageHeader';
+import { StatusBadge } from '../../components/common/StatusBadge';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import api from '../../lib/api';
+import { usePermission } from '../../hooks/usePermission';
+import { darkStoreApi, type DarkStore } from '../dark-stores/api';
+import { serverMessage } from '../../lib/utils';
+import { geoApi, type City, type Country, type State } from './api';
 
-// ─── Types ────────────────────────────────────────────────
-interface Country { id: number; name: string; code: string; isActive: boolean }
-interface State   { id: number; countryId: number; name: string; code: string; isActive: boolean; country?: Country }
-interface City    { id: number; stateId: number; name: string; isActive: boolean; state?: State & { country?: Country } }
-interface GeoStore {
-  id: number; name: string; address: string; city: string;
-  cityId: number | null; lat: number | null; lng: number | null;
-  radius: number; isActive: boolean;
-  cityMaster?: { name: string; state?: { name: string } };
-}
+const KEY = ['areas'];
+const NEW_STATE = 'new';
+const message = (e: unknown) => serverMessage(e, 'Could not save. Try again.');
 
-type Tab = 'countries' | 'states' | 'cities' | 'stores';
+// ── Add a city, and its state too when it is a new one ─────
 
-// ─── Shared bits ────────────────────────────────────────────
-function ActiveBadge({ active }: { active: boolean }) {
-  return (
-    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${active ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-      {active ? 'Active' : 'Inactive'}
-    </span>
-  );
-}
-
-const selectClass = 'border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition';
-const iconBtnClass = 'p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors';
-const labelClass = 'text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block';
-
-function TableShell({ children }: { children: React.ReactNode }) {
-  return <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">{children}</div>;
-}
-
-function Th({ children, right }: { children: React.ReactNode; right?: boolean }) {
-  return <th className={`px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wide ${right ? 'text-right' : 'text-left'}`}>{children}</th>;
-}
-
-function LoadingRow() {
-  return (
-    <div className="flex items-center justify-center py-16 text-slate-400">
-      <Loader2 size={22} className="animate-spin mr-2" /> Loading…
-    </div>
-  );
-}
-
-function EmptyRow({ text }: { text: string }) {
-  return (
-    <div className="text-center py-16 text-slate-400">
-      <Package size={36} className="mx-auto mb-3 text-slate-200" />
-      <p className="font-medium text-sm">{text}</p>
-    </div>
-  );
-}
-
-// ─── Modal ────────────────────────────────────────────────
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className={`bg-white rounded-2xl shadow-xl w-full ${wide ? 'max-w-xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-100">
-          <h3 className="font-semibold text-slate-800 text-lg">{title}</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"><X size={16} /></button>
-        </div>
-        <div className="p-4 sm:p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Countries Tab ────────────────────────────────────────
-function CountriesTab() {
-  const [rows, setRows]     = useState<Country[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [modal, setModal]   = useState<null | 'add' | Country>(null);
-  const [form, setForm]     = useState({ name: '', code: '' });
+function AddCityModal({ states, countries, stateId, onClose, onSaved }: {
+  states: State[]; countries: Country[]; stateId?: number; onClose: () => void; onSaved: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [state, setState] = useState(String(stateId ?? states[0]?.id ?? NEW_STATE));
+  const [newState, setNewState] = useState('');
+  const [country, setCountry] = useState(String(countries[0]?.id ?? ''));
   const [saving, setSaving] = useState(false);
-  const [error, setError]   = useState('');
-
-  const load = () => {
-    setLoading(true);
-    api.get('/api/admin/geo/countries').then(r => setRows(r.data.countries)).finally(() => setLoading(false));
-  };
-  useEffect(load, []);
-
-  const openAdd  = () => { setForm({ name: '', code: '' }); setError(''); setModal('add'); };
-  const openEdit = (c: Country) => { setForm({ name: c.name, code: c.code }); setError(''); setModal(c); };
+  const [error, setError] = useState('');
 
   const save = async () => {
-    if (!form.name || !form.code) { setError('Name and code are required'); return; }
     setSaving(true); setError('');
+    let createdState = false;
     try {
-      if (modal === 'add') await api.post('/api/admin/geo/countries', form);
-      else                 await api.put(`/api/admin/geo/countries/${(modal as Country).id}`, form);
-      setModal(null); load();
-    } catch (e: any) { setError(e?.response?.data?.message ?? 'Save failed'); }
-    finally { setSaving(false); }
-  };
-
-  const toggle = async (c: Country) => {
-    await api.patch(`/api/admin/geo/countries/${c.id}/toggle`);
-    load();
+      let id = Number(state);
+      if (state === NEW_STATE) {
+        const typed = newState.trim();
+        // Typing a state that is already there uses it instead of failing.
+        const existing = states.find(s => s.name.toLowerCase() === typed.toLowerCase() && s.countryId === Number(country));
+        id = existing?.id ?? (await geoApi.addState({ countryId: Number(country), name: typed })).id;
+        createdState = !existing;
+      }
+      await geoApi.addCity({ stateId: id, name: name.trim() });
+      onSaved(); onClose();
+    } catch (e) {
+      setError(message(e));
+      // The state was saved but the city was not: reload, so a second try finds the state.
+      if (createdState) onSaved();
+      setSaving(false);
+    }
   };
 
   return (
-    <>
-      <div className="flex justify-end mb-4">
-        <Button size="sm" onClick={openAdd}><Plus size={14} /> Add Country</Button>
-      </div>
-
-      {loading ? <LoadingRow /> : rows.length === 0 ? (
-        <EmptyRow text="No countries added yet" />
-      ) : (
-        <TableShell>
-          <div className="overflow-x-auto" data-scroll>
-            <table className="[&_th]:whitespace-nowrap w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>Country</Th>
-                  <Th>Code</Th>
-                  <Th>Status</Th>
-                  <Th right>Actions</Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {rows.map(c => (
-                  <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800">{c.name}</td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-500">{c.code}</td>
-                    <td className="px-3 sm:px-4 py-3"><ActiveBadge active={c.isActive} /></td>
-                    <td className="px-3 sm:px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button onClick={() => openEdit(c)} className={iconBtnClass}><Edit2 size={14} /></button>
-                        <button onClick={() => toggle(c)} className={iconBtnClass} title="Toggle active">
-                          {c.isActive ? <ToggleRight size={18} className="text-green-500" /> : <ToggleLeft size={18} />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TableShell>
-      )}
-
-      {modal !== null && (
-        <Modal title={modal === 'add' ? 'Add Country' : 'Edit Country'} onClose={() => setModal(null)}>
-          {error && <p className="text-red-600 text-sm mb-3 flex items-center gap-1.5 bg-red-50 border border-red-100 rounded-lg px-3 py-2"><AlertCircle size={13} />{error}</p>}
-          <div className="space-y-3">
-            <div>
-              <label className={labelClass}>Country Name</label>
-              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="India" />
-            </div>
-            <div>
-              <label className={labelClass}>Code (ISO)</label>
-              <Input value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="IN" maxLength={3} />
-            </div>
-          </div>
-          <div className="flex gap-3 mt-5">
-            <Button variant="outline" className="flex-1" onClick={() => setModal(null)}>Cancel</Button>
-            <Button className="flex-1" onClick={save} disabled={saving}>
-              {saving && <Loader2 size={14} className="animate-spin" />} Save
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </>
-  );
-}
-
-// ─── States Tab ───────────────────────────────────────────
-function StatesTab() {
-  const [rows, setRows]         = useState<State[]>([]);
-  const [countries, setCountries] = useState<Country[]>([]);
-  const [filterCountry, setFilterCountry] = useState('');
-  const [loading, setLoading]   = useState(true);
-  const [modal, setModal]       = useState<null | 'add' | State>(null);
-  const [form, setForm]         = useState({ countryId: '', name: '', code: '' });
-  const [saving, setSaving]     = useState(false);
-  const [error, setError]       = useState('');
-
-  const load = () => {
-    setLoading(true);
-    const params = filterCountry ? `?countryId=${filterCountry}` : '';
-    Promise.all([
-      api.get(`/api/admin/geo/states${params}`),
-      api.get('/api/admin/geo/countries'),
-    ]).then(([sr, cr]) => {
-      setRows(sr.data.states);
-      setCountries(cr.data.countries);
-    }).finally(() => setLoading(false));
-  };
-  useEffect(load, [filterCountry]);
-
-  const openAdd  = () => { setForm({ countryId: countries[0]?.id?.toString() ?? '', name: '', code: '' }); setError(''); setModal('add'); };
-  const openEdit = (s: State) => { setForm({ countryId: String(s.countryId), name: s.name, code: s.code ?? '' }); setError(''); setModal(s); };
-
-  const save = async () => {
-    if (!form.countryId || !form.name) { setError('Country and name are required'); return; }
-    setSaving(true); setError('');
-    try {
-      if (modal === 'add') await api.post('/api/admin/geo/states', { ...form, countryId: Number(form.countryId) });
-      else                 await api.put(`/api/admin/geo/states/${(modal as State).id}`, { name: form.name, code: form.code });
-      setModal(null); load();
-    } catch (e: any) { setError(e?.response?.data?.message ?? 'Save failed'); }
-    finally { setSaving(false); }
-  };
-
-  const toggle = async (s: State) => { await api.patch(`/api/admin/geo/states/${s.id}/toggle`); load(); };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between mb-4 gap-3">
-        <select value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className={selectClass}>
-          <option value="">All Countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <Button size="sm" onClick={openAdd}><Plus size={14} /> Add State</Button>
-      </div>
-
-      {loading ? <LoadingRow /> : rows.length === 0 ? (
-        <EmptyRow text="No states found" />
-      ) : (
-        <TableShell>
-          <div className="overflow-x-auto" data-scroll>
-            <table className="[&_th]:whitespace-nowrap w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>State</Th>
-                  <Th>Code</Th>
-                  <Th>Country</Th>
-                  <Th>Status</Th>
-                  <Th right>Actions</Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {rows.map(s => (
-                  <tr key={s.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800">{s.name}</td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-500">{s.code ?? '—'}</td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-500">{s.country?.name ?? '—'}</td>
-                    <td className="px-3 sm:px-4 py-3"><ActiveBadge active={s.isActive} /></td>
-                    <td className="px-3 sm:px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button onClick={() => openEdit(s)} className={iconBtnClass}><Edit2 size={14} /></button>
-                        <button onClick={() => toggle(s)} className={iconBtnClass}>
-                          {s.isActive ? <ToggleRight size={18} className="text-green-500" /> : <ToggleLeft size={18} />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TableShell>
-      )}
-
-      {modal !== null && (
-        <Modal title={modal === 'add' ? 'Add State' : 'Edit State'} onClose={() => setModal(null)}>
-          {error && <p className="text-red-600 text-sm mb-3 flex items-center gap-1.5 bg-red-50 border border-red-100 rounded-lg px-3 py-2"><AlertCircle size={13} />{error}</p>}
-          <div className="space-y-3">
-            {modal === 'add' && (
-              <div>
-                <label className={labelClass}>Country</label>
-                <select value={form.countryId} onChange={e => setForm(f => ({ ...f, countryId: e.target.value }))} className={`w-full ${selectClass}`}>
-                  {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-            )}
-            <div>
-              <label className={labelClass}>State Name</label>
-              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Haryana" />
-            </div>
-            <div>
-              <label className={labelClass}>State Code</label>
-              <Input value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="HR" maxLength={10} />
-            </div>
-          </div>
-          <div className="flex gap-3 mt-5">
-            <Button variant="outline" className="flex-1" onClick={() => setModal(null)}>Cancel</Button>
-            <Button className="flex-1" onClick={save} disabled={saving}>
-              {saving && <Loader2 size={14} className="animate-spin" />} Save
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </>
-  );
-}
-
-// ─── Cities Tab ───────────────────────────────────────────
-function CitiesTab() {
-  const [rows, setRows]       = useState<City[]>([]);
-  const [states, setStates]   = useState<State[]>([]);
-  const [filterState, setFilterState] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [modal, setModal]     = useState<null | 'add' | City>(null);
-  const [form, setForm]       = useState({ stateId: '', name: '' });
-  const [saving, setSaving]   = useState(false);
-  const [error, setError]     = useState('');
-
-  const load = () => {
-    setLoading(true);
-    const params = filterState ? `?stateId=${filterState}` : '';
-    Promise.all([
-      api.get(`/api/admin/geo/cities${params}`),
-      api.get('/api/admin/geo/states'),
-    ]).then(([cr, sr]) => {
-      setRows(cr.data.cities);
-      setStates(sr.data.states);
-    }).finally(() => setLoading(false));
-  };
-  useEffect(load, [filterState]);
-
-  const openAdd  = () => { setForm({ stateId: states[0]?.id?.toString() ?? '', name: '' }); setError(''); setModal('add'); };
-  const openEdit = (c: City) => { setForm({ stateId: String(c.stateId), name: c.name }); setError(''); setModal(c); };
-
-  const save = async () => {
-    if (!form.stateId || !form.name) { setError('State and city name are required'); return; }
-    setSaving(true); setError('');
-    try {
-      if (modal === 'add') await api.post('/api/admin/geo/cities', { stateId: Number(form.stateId), name: form.name });
-      else                 await api.put(`/api/admin/geo/cities/${(modal as City).id}`, { name: form.name });
-      setModal(null); load();
-    } catch (e: any) { setError(e?.response?.data?.message ?? 'Save failed'); }
-    finally { setSaving(false); }
-  };
-
-  const toggle = async (c: City) => { await api.patch(`/api/admin/geo/cities/${c.id}/toggle`); load(); };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between mb-4 gap-3">
-        <select value={filterState} onChange={e => setFilterState(e.target.value)} className={selectClass}>
-          <option value="">All States</option>
+    <Modal title="Add City" submitLabel="Add City" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field-label">City
+        <input className="field" value={name} onChange={e => setName(e.target.value)} required maxLength={100} pattern=".*\S.*" autoFocus />
+      </label>
+      <label className="field-label">State
+        <select className="field" value={state} onChange={e => setState(e.target.value)}>
           {states.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          <option value={NEW_STATE}>+ New state</option>
         </select>
-        <Button size="sm" onClick={openAdd}><Plus size={14} /> Add City</Button>
-      </div>
-
-      {loading ? <LoadingRow /> : rows.length === 0 ? (
-        <EmptyRow text="No cities found" />
-      ) : (
-        <TableShell>
-          <div className="overflow-x-auto" data-scroll>
-            <table className="[&_th]:whitespace-nowrap w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>City</Th>
-                  <Th>State</Th>
-                  <Th>Country</Th>
-                  <Th>Status</Th>
-                  <Th right>Actions</Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {rows.map(c => (
-                  <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800">{c.name}</td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-500">{c.state?.name ?? '—'}</td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-500">{c.state?.country?.name ?? '—'}</td>
-                    <td className="px-3 sm:px-4 py-3"><ActiveBadge active={c.isActive} /></td>
-                    <td className="px-3 sm:px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button onClick={() => openEdit(c)} className={iconBtnClass}><Edit2 size={14} /></button>
-                        <button onClick={() => toggle(c)} className={iconBtnClass}>
-                          {c.isActive ? <ToggleRight size={18} className="text-green-500" /> : <ToggleLeft size={18} />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TableShell>
-      )}
-
-      {modal !== null && (
-        <Modal title={modal === 'add' ? 'Add City' : 'Edit City'} onClose={() => setModal(null)}>
-          {error && <p className="text-red-600 text-sm mb-3 flex items-center gap-1.5 bg-red-50 border border-red-100 rounded-lg px-3 py-2"><AlertCircle size={13} />{error}</p>}
-          <div className="space-y-3">
-            {modal === 'add' && (
-              <div>
-                <label className={labelClass}>State</label>
-                <select value={form.stateId} onChange={e => setForm(f => ({ ...f, stateId: e.target.value }))} className={`w-full ${selectClass}`}>
-                  {states.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-            )}
-            <div>
-              <label className={labelClass}>City Name</label>
-              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Faridabad" />
-            </div>
-          </div>
-          <div className="flex gap-3 mt-5">
-            <Button variant="outline" className="flex-1" onClick={() => setModal(null)}>Cancel</Button>
-            <Button className="flex-1" onClick={save} disabled={saving}>
-              {saving && <Loader2 size={14} className="animate-spin" />} Save
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </>
+      </label>
+      {state === NEW_STATE && <>
+        <label className="field-label">New state name
+          <input className="field" value={newState} onChange={e => setNewState(e.target.value)} required maxLength={100} pattern=".*\S.*" />
+        </label>
+        {countries.length > 1 && (
+          <label className="field-label">Country
+            <select className="field" value={country} onChange={e => setCountry(e.target.value)}>
+              {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
+      </>}
+    </Modal>
   );
 }
 
-// ─── Stores Tab ───────────────────────────────────────────
-interface StoreForm {
-  name: string; address: string; cityId: string;
-  lat: string; lng: string; radius: string; isActive: boolean;
-}
-const blankStore = (): StoreForm => ({ name: '', address: '', cityId: '', lat: '', lng: '', radius: '5', isActive: true });
+// ── Rename a city or state, or hide it ─────────────────────
 
-function StoresTab() {
-  const [rows, setRows]         = useState<GeoStore[]>([]);
-  const [cities, setCities]     = useState<City[]>([]);
-  const [loading, setLoading]   = useState(true);
-  const [modal, setModal]       = useState<null | 'add' | GeoStore>(null);
-  const [form, setForm]         = useState<StoreForm>(blankStore());
-  const [saving, setSaving]     = useState(false);
-  const [error, setError]       = useState('');
-  const [deleting, setDeleting] = useState<number | null>(null);
+type Editing = { kind: 'City' | 'State'; item: City | State };
 
-  const load = () => {
-    setLoading(true);
-    Promise.all([
-      api.get('/api/admin/dark-stores'),
-      api.get('/api/admin/geo/cities'),
-    ]).then(([sr, cr]) => {
-      setRows(sr.data.stores);
-      setCities(cr.data.cities);
-    }).finally(() => setLoading(false));
-  };
-  useEffect(load, []);
-
-  const openAdd = () => {
-    setForm({ ...blankStore(), cityId: cities[0]?.id?.toString() ?? '' });
-    setError(''); setModal('add');
-  };
-  const openEdit = (s: GeoStore) => {
-    setForm({
-      name: s.name, address: s.address,
-      cityId: s.cityId ? String(s.cityId) : '',
-      lat:    s.lat  != null ? String(s.lat)  : '',
-      lng:    s.lng  != null ? String(s.lng)  : '',
-      radius: String(s.radius ?? 5),
-      isActive: s.isActive,
-    });
-    setError(''); setModal(s);
-  };
+function EditModal({ kind, item, onClose, onSaved }: Editing & { onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(item.name);
+  const [isActive, setIsActive] = useState(item.isActive);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const save = async () => {
-    if (!form.name || !form.address) { setError('Name and address are required'); return; }
-    if (!form.lat  || !form.lng)     { setError('Latitude and longitude are required'); return; }
-    if (!form.cityId)                { setError('Please select a city'); return; }
     setSaving(true); setError('');
-    const payload = {
-      name: form.name, address: form.address,
-      cityId: Number(form.cityId),
-      lat: Number(form.lat), lng: Number(form.lng),
-      radius: Number(form.radius) || 5,
-      isActive: form.isActive,
-    };
     try {
-      if (modal === 'add') await api.post('/api/admin/dark-stores', payload);
-      else                 await api.put(`/api/admin/dark-stores/${(modal as GeoStore).id}`, payload);
-      setModal(null); load();
-    } catch (e: any) { setError(e?.response?.data?.message ?? 'Save failed'); }
-    finally { setSaving(false); }
+      const data = { name: name.trim(), isActive };
+      await (kind === 'City' ? geoApi.updateCity(item.id, data) : geoApi.updateState(item.id, data));
+      onSaved(); onClose();
+    } catch (e) { setError(message(e)); setSaving(false); }
   };
-
-  const toggle = async (s: GeoStore) => { await api.patch(`/api/admin/dark-stores/${s.id}/toggle`); load(); };
-
-  const remove = async (id: number) => {
-    setDeleting(id);
-    try { await api.delete(`/api/admin/dark-stores/${id}`); load(); }
-    catch (e: any) { alert(e?.response?.data?.message ?? 'Delete failed'); }
-    finally { setDeleting(null); }
-  };
-
-  const cityLabel = (s: GeoStore) =>
-    s.cityMaster
-      ? `${s.cityMaster.name}${s.cityMaster.state ? ', ' + s.cityMaster.state.name : ''}`
-      : s.city || '—';
 
   return (
-    <>
-      <div className="flex justify-end mb-4">
-        <Button size="sm" onClick={openAdd}><Plus size={14} /> Add Store</Button>
-      </div>
-
-      {loading ? <LoadingRow /> : rows.length === 0 ? (
-        <EmptyRow text="No stores added yet" />
-      ) : (
-        <TableShell>
-          <div className="overflow-x-auto" data-scroll>
-            <table className="[&_th]:whitespace-nowrap w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>Store</Th>
-                  <Th>City / State</Th>
-                  <Th>Coordinates</Th>
-                  <Th>Radius</Th>
-                  <Th>Status</Th>
-                  <Th right>Actions</Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {rows.map(s => (
-                  <tr key={s.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-3 sm:px-4 py-3">
-                      <p className="font-medium text-slate-800">{s.name}</p>
-                      <p className="text-xs text-slate-400 truncate max-w-[180px]">{s.address}</p>
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-500 text-xs">{cityLabel(s)}</td>
-                    <td className="px-3 sm:px-4 py-3 text-slate-400 text-xs font-mono">
-                      {s.lat != null && s.lng != null ? `${Number(s.lat).toFixed(4)}, ${Number(s.lng).toFixed(4)}` : '—'}
-                    </td>
-                    <td className="px-3 sm:px-4 py-3">
-                      <span className="text-xs bg-orange-50 text-orange-700 font-medium px-2 py-0.5 rounded-full">
-                        {s.radius} km
-                      </span>
-                    </td>
-                    <td className="px-3 sm:px-4 py-3"><ActiveBadge active={s.isActive} /></td>
-                    <td className="px-3 sm:px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button onClick={() => openEdit(s)} className={iconBtnClass}><Edit2 size={14} /></button>
-                        <button onClick={() => toggle(s)} className={iconBtnClass}>
-                          {s.isActive ? <ToggleRight size={18} className="text-green-500" /> : <ToggleLeft size={18} />}
-                        </button>
-                        <button onClick={() => remove(s.id)} disabled={deleting === s.id}
-                          className="p-1.5 rounded hover:bg-red-50 text-red-400">
-                          {deleting === s.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TableShell>
-      )}
-
-      {modal !== null && (
-        <Modal title={modal === 'add' ? 'Add Store' : 'Edit Store'} onClose={() => setModal(null)}>
-          {error && <p className="text-red-500 text-sm mb-3 flex items-center gap-1"><AlertCircle size={13} />{error}</p>}
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium text-gray-500 mb-1 block">Store Name *</label>
-              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Sector-15 Noida" />
-            </div>
-            <div>
-              <label className={labelClass}>Address *</label>
-              <Input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="Full address" />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-gray-500 mb-1 block">City *</label>
-              <select value={form.cityId} onChange={e => setForm(f => ({ ...f, cityId: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm">
-                <option value="">Select city...</option>
-                {cities.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? ` (${c.state.name})` : ''}</option>)}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelClass}>Latitude *</label>
-                <Input type="number" step="any" value={form.lat} onChange={e => setForm(f => ({ ...f, lat: e.target.value }))} placeholder="28.4089" />
-              </div>
-              <div>
-                <label className={labelClass}>Longitude *</label>
-                <Input type="number" step="any" value={form.lng} onChange={e => setForm(f => ({ ...f, lng: e.target.value }))} placeholder="77.3178" />
-              </div>
-              <div>
-                <label className={labelClass}>Radius (km)</label>
-                <Input type="number" step="0.1" min="0.1" value={form.radius} onChange={e => setForm(f => ({ ...f, radius: e.target.value }))} placeholder="5" />
-              </div>
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer pt-1">
-              <input type="checkbox" checked={form.isActive} onChange={e => setForm(f => ({ ...f, isActive: e.target.checked }))} className="accent-[#EA580C]" />
-              <span className="text-sm text-slate-600">Active</span>
-            </label>
-          </div>
-          <div className="flex gap-3 mt-6">
-            <Button variant="outline" className="flex-1" onClick={() => setModal(null)}>Cancel</Button>
-            <Button className="flex-1" onClick={save} disabled={saving}>
-              {saving && <Loader2 size={14} className="animate-spin" />} Save
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </>
+    <Modal title={`Edit ${kind}`} onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field-label">{kind}
+        <input className="field" value={name} onChange={e => setName(e.target.value)} required maxLength={100} pattern=".*\S.*" autoFocus />
+      </label>
+      {/* All this flag does: the store form stops offering it. Stores already there keep delivering. */}
+      <label className="flex min-h-[2.5rem] cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-700">
+        <input type="checkbox" className="h-4 w-4 accent-primary" checked={isActive} onChange={e => setIsActive(e.target.checked)} />
+        Show when adding a store
+      </label>
+    </Modal>
   );
 }
 
-// ─── Main Page ────────────────────────────────────────────
-const TABS: { key: Tab; label: string; icon: typeof Globe }[] = [
-  { key: 'countries', label: 'Countries', icon: Globe },
-  { key: 'states',    label: 'States',    icon: MapPin },
-  { key: 'cities',    label: 'Cities',    icon: Building2 },
-  { key: 'stores',    label: 'Stores',    icon: Store },
-];
+// ── Page ───────────────────────────────────────────────────
 
+function StoreLink({ store }: { store: DarkStore }) {
+  return (
+    <Link to={`/dark-stores/${store.id}`}
+      className="flex min-h-[2.25rem] min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition-colors hover:border-primary hover:text-primary-dark">
+      <Store size={16} className="shrink-0 text-slate-500" aria-hidden="true" />
+      <span className="truncate">{store.name}</span>
+      {store.isActive
+        ? <span className="shrink-0 text-slate-500">{Number(store.radius)} km</span>
+        : <StatusBadge status="inactive" />}
+    </Link>
+  );
+}
+
+/** Where we deliver: each state with its cities, each city with its stores. */
 export default function GeoMastersPage() {
-  const [tab, setTab] = useState<Tab>('countries');
+  const { can } = usePermission();
+  const canEdit = can('dark_stores.edit');
+  const queryClient = useQueryClient();
+  const [addTo, setAddTo] = useState<{ stateId?: number } | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+
+  const { data, isError, refetch } = useQuery({
+    queryKey: KEY,
+    staleTime: 0,
+    queryFn: async () => {
+      const [countries, states, cities, stores] = await Promise.all([
+        geoApi.countries(), geoApi.states(), geoApi.cities(), darkStoreApi.getAll(),
+      ]);
+      return { countries, states, cities, stores };
+    },
+  });
+  const reload = () => queryClient.invalidateQueries({ queryKey: KEY });
+
+  const cityIds = new Set(data?.cities.map(c => c.id));
+  const unplaced = data?.stores.filter(s => !s.cityId || !cityIds.has(s.cityId)) ?? [];
 
   return (
     <div>
-      <PageHeader
-        title="Geo Masters"
-        subtitle="Manage Country → State → City hierarchy for store mapping"
-        breadcrumbs={[{ label: 'Home' }, { label: 'Stores & Geo' }, { label: 'Geo Masters' }]}
-      />
+      <PageHeader title="Areas" action={canEdit && data && (
+        <Button onClick={() => setAddTo({})}><Plus size={16} aria-hidden="true" /> Add City</Button>
+      )} />
 
-      {/* Tab Bar */}
-      <div className="flex gap-1.5 mb-4 sm:mb-6 overflow-x-auto pb-1">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-              tab === key ? 'bg-[#EA580C] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-orange-200'
-            }`}
-          >
-            <Icon size={14} />
-            {label}
-          </button>
-        ))}
-      </div>
+      {isError && !data && <ErrorNote onRetry={() => refetch()}>Areas did not load</ErrorNote>}
+      {!data && !isError && <div className="card h-48 animate-pulse bg-slate-50" role="status" aria-label="Loading" />}
+      {data && !data.states.length && !unplaced.length && <div className="card"><EmptyState icon={MapPin} text="No cities yet" /></div>}
 
-      {/* Tab Content */}
-      {tab === 'countries' && <CountriesTab />}
-      {tab === 'states'    && <StatesTab />}
-      {tab === 'cities'    && <CitiesTab />}
-      {tab === 'stores'    && <StoresTab />}
+      {data && (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          {data.states.map(state => {
+            const cities = data.cities.filter(c => c.stateId === state.id);
+            return (
+              <Card key={state.id} title={state.name} icon={MapPin} flush action={<>
+                {!state.isActive && <StatusBadge status="Hidden" />}
+                {canEdit && <>
+                  <Button variant="outline" size="sm" className="px-2" aria-label={`Edit ${state.name}`} title="Edit state" onClick={() => setEditing({ kind: 'State', item: state })}>
+                    <Pencil size={16} aria-hidden="true" />
+                  </Button>
+                  <Button variant="outline" size="sm" aria-label={`Add city in ${state.name}`} onClick={() => setAddTo({ stateId: state.id })}>
+                    <Plus size={16} aria-hidden="true" /> City
+                  </Button>
+                </>}
+              </>}>
+                {!cities.length ? <EmptyState icon={MapPin} text="No cities" /> : cities.map(city => {
+                  const stores = data.stores.filter(s => s.cityId === city.id);
+                  return (
+                    <div key={city.id} className="list-row flex-wrap">
+                      <div className="flex w-full min-w-0 items-center gap-2">
+                        <h3 className="min-w-0 truncate font-bold text-slate-900">{city.name}</h3>
+                        {!city.isActive && <StatusBadge status="Hidden" />}
+                        {canEdit && (
+                          <Button variant="outline" size="sm" className="ml-auto px-2" aria-label={`Edit ${city.name}`} title="Edit city" onClick={() => setEditing({ kind: 'City', item: city })}>
+                            <Pencil size={16} aria-hidden="true" />
+                          </Button>
+                        )}
+                      </div>
+                      <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+                        {stores.map(s => <StoreLink key={s.id} store={s} />)}
+                        {!stores.length && <span className="text-slate-500">No store</span>}
+                        {canEdit && city.isActive && state.isActive && (
+                          <Link to={`/dark-stores?addIn=${city.id}`} className="flex min-h-[2.25rem] items-center gap-1.5 px-2 text-sm font-semibold text-primary-dark hover:underline">
+                            <Plus size={16} aria-hidden="true" /> Add store
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </Card>
+            );
+          })}
+
+          {unplaced.length > 0 && (
+            <Card title="Stores without a city" icon={MapPinOff}>
+              <div className="flex flex-wrap gap-2">{unplaced.map(s => <StoreLink key={s.id} store={s} />)}</div>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {addTo && data && <AddCityModal states={data.states} countries={data.countries} stateId={addTo.stateId} onClose={() => setAddTo(null)} onSaved={reload} />}
+      {editing && <EditModal {...editing} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
   );
 }

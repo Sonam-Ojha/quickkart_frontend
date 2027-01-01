@@ -1,32 +1,54 @@
 import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
+import { findNav } from '../../config/navigation';
+
+interface Crumb { label: string; href?: string }
 
 interface PageHeaderProps {
   title: string;
-  subtitle?: string;
   action?: React.ReactNode;
-  breadcrumbs?: { label: string; href?: string }[];
+  /** Only for pages outside the admin menu (profile, partner / store panels). Menu pages build their own. */
+  breadcrumbs?: Crumb[];
+  /** @deprecated Ignored: pages have no sub-heading. Drop it when you redo the page. */
+  subtitle?: string;
 }
 
-export function PageHeader({ title, subtitle, action, breadcrumbs }: PageHeaderProps) {
+function menuCrumbs(pathname: string, title: string): Crumb[] | null {
+  const found = findNav(pathname);
+  if (!found) return null;
+  const { group, item } = found;
+  if (item.href === '/') return [{ label: item.label }];
+  const crumbs: Crumb[] = [{ label: 'Home', href: '/' }, { label: group.label }];
+  // A page under a menu page, e.g. one dark store: the list becomes a link.
+  return pathname === item.href
+    ? [...crumbs, { label: item.label }]
+    : [...crumbs, { label: item.label, href: item.href }, { label: title }];
+}
+
+/** Breadcrumb, heading and the page's buttons. Every page starts with this. */
+export function PageHeader({ title, action, breadcrumbs }: PageHeaderProps) {
+  const { pathname } = useLocation();
+  const crumbs = menuCrumbs(pathname, title) ?? breadcrumbs ?? [];
+
   return (
-    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4 sm:mb-6">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {breadcrumbs && breadcrumbs.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 mb-1.5">
-            {breadcrumbs.map((b, i) => (
-              <span key={i} className="flex items-center gap-1.5">
-                {i > 0 && <span>/</span>}
-                <span className={b.href ? 'text-[#EA580C] cursor-pointer hover:underline' : ''}>{b.label}</span>
-              </span>
+        {crumbs.length > 0 && (
+          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-sm text-slate-500">
+            {crumbs.map((c, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && <ChevronRight size={14} className="text-slate-400" aria-hidden="true" />}
+                {c.href
+                  ? <Link to={c.href} className="font-medium text-primary-dark hover:underline">{c.label}</Link>
+                  : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</span>}
+              </React.Fragment>
             ))}
-          </div>
+          </nav>
         )}
-        <h1 className="text-lg sm:text-xl font-bold text-slate-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-          {title}
-        </h1>
-        {subtitle && <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}
+        <h1 className="page-title">{title}</h1>
       </div>
-      {action && <div className="flex flex-wrap items-center gap-2 shrink-0">{action}</div>}
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 }

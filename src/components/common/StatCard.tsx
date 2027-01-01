@@ -1,24 +1,37 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { cn } from '../../lib/utils';
 
 interface StatCardProps {
   label: string;
   value: string | number;
   icon: React.ElementType;
-  color: string;
+  /** Makes the whole card open a page. */
+  to?: string;
+  /** Makes the whole card a filter button; `active` shows it is on. */
+  onClick?: () => void;
+  active?: boolean;
   className?: string;
+  /** @deprecated Ignored: every stat card looks the same. Drop it when you redo the page. */
+  color?: string;
 }
 
-export function StatCard({ label, value, icon: Icon, color, className }: StatCardProps) {
-  return (
-    <div
-      className={`rounded-2xl p-3.5 sm:p-4 border transition-shadow hover:shadow-sm min-w-0 ${className ?? ''}`}
-      style={{ background: `linear-gradient(155deg, ${color}17, ${color}08)`, borderColor: color + '2A' }}
-    >
-      <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-3" style={{ background: color + '22' }}>
-        <Icon size={16} style={{ color }} />
+/** One number. Same header as Card. */
+export function StatCard({ label, value, icon: Icon, to, onClick, active, className }: StatCardProps) {
+  const content = (
+    <>
+      <div className="card-head">
+        <Icon className="card-icon" aria-hidden="true" />
+        <h2 className="card-title" title={label}>{label}</h2>
       </div>
-      <div className="text-lg sm:text-xl font-bold text-slate-900 truncate" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{value}</div>
-      <div className="text-xs font-medium text-slate-500 mt-0.5 truncate">{label}</div>
-    </div>
+      <div className="truncate px-4 py-3.5 font-display text-2xl font-extrabold text-slate-900 sm:px-5">{value}</div>
+    </>
   );
+  if (onClick) return (
+    <button type="button" aria-pressed={!!active} onClick={onClick}
+      className={cn('card block text-left transition-colors hover:border-primary', active && 'border-primary ring-1 ring-primary', className)}>{content}</button>
+  );
+  return to
+    ? <Link to={to} className={cn('card block transition-colors hover:border-primary', className)}>{content}</Link>
+    : <section className={cn('card', className)}>{content}</section>;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import { useAuthStore } from '../store/auth.store';
 import { usePermission } from '../hooks/usePermission';
 
@@ -63,7 +64,7 @@ export function ProtectedRoute({ permission }: ProtectedRouteProps) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center p-8">
         <div className="w-16 h-16 rounded-2xl bg-red-50 flex items-center justify-center mb-4">
-          <span className="text-3xl">🔒</span>
+          <Lock size={28} className="text-red-600" aria-hidden="true" />
         </div>
         <h2 className="text-xl font-bold text-slate-800 mb-2" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Access Denied</h2>
         <p className="text-slate-500 text-sm">You don't have permission to view this page.</p>

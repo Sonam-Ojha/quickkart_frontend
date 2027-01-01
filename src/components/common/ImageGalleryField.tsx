@@ -77,7 +77,7 @@ export default function ImageGalleryField({ value, onChange, max = 8, uploadFn }
                   Cover
                 </span>
               )}
-              <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 p-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 p-1">
                 {i !== 0 && (
                   <button type="button" title="Make cover" onClick={() => makeCover(i)}
                     className="rounded bg-white/90 p-1 text-amber-600 shadow hover:bg-white">

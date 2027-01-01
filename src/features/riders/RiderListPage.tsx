@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { History, Plus, Star, Bike, MapPin, Phone, Edit2, Trash2, Loader2, AlertCircle, X, Search, Wifi, WifiOff, TrendingUp, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Bike, History, Loader2, MapPin, Pencil, Phone, Plus, Search, ShieldCheck, Trash2, Wifi, WifiOff, X } from 'lucide-react';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorNote } from '../../components/common/ErrorNote';
+import { FilterButton, FilterPanel } from '../../components/common/Filters';
 import { PageHeader } from '../../components/common/PageHeader';
+import { StatusBadge } from '../../components/common/StatusBadge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { cn, rupees } from '../../lib/utils';
 import { usePermission } from '../../hooks/usePermission';
+import { useUrlState } from '../../hooks/useUrlState';
 import { riderApi, Rider, RiderPayload } from './api';
 import { KycModal } from './KycModal';
 import { RiderHistoryModal } from './RiderHistoryModal';
@@ -72,7 +79,7 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
           </div>
           <div>
             <label className="text-xs font-medium text-slate-600 mb-1 block">
-              Service Area (which stores' orders will this rider get?)
+              Service area
             </label>
             <div className="grid grid-cols-2 gap-3 mb-2">
               <Input type="number" step="any" value={form.serviceLat ?? ''} onChange={e => set('serviceLat', e.target.value ? Number(e.target.value) : null)} placeholder="Latitude e.g. 28.6139" />
@@ -96,8 +103,8 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
             </div>
             <div className="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
               {form.serviceLat != null && form.serviceLng != null
-                ? `📍 Orders from any store within ${form.serviceRadius} km of this point will go to this rider`
-                : '🏪 No area set — the rider will only get orders from the stores selected above'}
+                ? `Orders within ${form.serviceRadius} km of this point`
+                : 'Orders from the selected store only'}
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -105,9 +112,9 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
               <label className="text-xs font-medium text-slate-600 mb-1 block">Vehicle Type</label>
               <select value={form.vehicleType} onChange={e => set('vehicleType', e.target.value as any)}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400">
-                <option value="bike">🏍️ Bike</option>
-                <option value="scooter">🛵 Scooter</option>
-                <option value="cycle">🚲 Cycle</option>
+                <option value="bike">Bike</option>
+                <option value="scooter">Scooter</option>
+                <option value="cycle">Cycle</option>
                 <option value="other">Other</option>
               </select>
             </div>
@@ -158,12 +165,8 @@ function RiderModal({ rider, stores, onClose, onSave }: { rider?: Rider | null; 
 
 // ── Main Page ─────────────────────────────────────────────
 
-const STATUS_COLOR: Record<string, string> = {
-  active:    'bg-green-50 text-green-700',
-  pending_verification: 'bg-amber-50 text-amber-700',
-  inactive:  'bg-slate-100 text-slate-500',
-  suspended: 'bg-red-50 text-red-600',
-};
+const STATUSES = { all: 'All', pending_verification: 'Pending KYC', active: 'Active', inactive: 'Inactive', suspended: 'Suspended' };
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export function RiderListPage() {
   const { can } = usePermission();
@@ -172,8 +175,14 @@ export function RiderListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useUrlState('status', 'all');
   const [storeFilter, setStoreFilter] = useState<number | undefined>();
+  const [filterOpen, setFilterOpen] = useState(false);
+  // What the closed filter button says is applied.
+  const applied = [
+    statusFilter !== 'all' && STATUSES[statusFilter as keyof typeof STATUSES],
+    stores.find(s => s.id === storeFilter)?.name,
+  ].filter(Boolean).join(', ');
   const [modal, setModal] = useState<{ open: boolean; rider?: Rider | null }>({ open: false });
   const [kycRider, setKycRider] = useState<Rider | null>(null);
   const [historyRider, setHistoryRider] = useState<Rider | null>(null);
@@ -195,13 +204,6 @@ export function RiderListPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handleToggle = async (r: Rider) => {
-    try {
-      const updated = await riderApi.toggle(r.id);
-      setRiders(prev => prev.map(x => x.id === r.id ? updated : x));
-    } catch {}
-  };
-
   const handleDelete = async (r: Rider) => {
     if (!confirm(`Delete ${r.name}?\n\nThis cannot be undone. If the rider has orders linked, deletion will be blocked and you'll see an error.`)) return;
     setError('');
@@ -216,136 +218,89 @@ export function RiderListPage() {
     <div>
       <PageHeader
         title="Riders"
-        subtitle={loading ? 'Loading...' : `${riders.length} delivery partners`}
-        breadcrumbs={[{ label: 'Home' }, { label: 'Riders' }]}
-        action={can('riders.edit') && (
-          <Button size="sm" onClick={() => setModal({ open: true, rider: null })}>
-            <Plus size={14} /> Add Rider
-          </Button>
-        )}
+        action={<>
+          <FilterButton open={filterOpen} onClick={() => setFilterOpen(v => !v)} value={applied || undefined} />
+          {can('riders.edit') && (
+            <Button onClick={() => setModal({ open: true, rider: null })}>
+              <Plus size={16} aria-hidden="true" /> Add Rider
+            </Button>
+          )}
+        </>}
       />
 
-      {error && <div className="flex items-center gap-2 p-3 mb-4 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600"><AlertCircle size={14} />{error}</div>}
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-5">
-        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-48 sm:max-w-xs">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <Input placeholder="Search riders..." className="pl-9" value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
-        <select value={storeFilter ?? ''} onChange={e => setStoreFilter(e.target.value ? Number(e.target.value) : undefined)}
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400">
-          <option value="">All Stores</option>
-          {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <div className="flex gap-1.5 flex-wrap">
-          {['all', 'pending_verification', 'active', 'inactive', 'suspended'].map(s => (
-            <button key={s} onClick={() => setStatusFilter(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors ${statusFilter === s ? 'bg-[#EA580C] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-orange-200'}`}>
-              {s === 'pending_verification' ? 'Pending KYC' : s}
-            </button>
+      <FilterPanel open={filterOpen}>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(STATUSES).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}
+              className={cn('chip', statusFilter === value && 'chip-on')}>{label}</button>
           ))}
         </div>
+        <select aria-label="Store" className="field sm:w-56" value={storeFilter ?? ''}
+          onChange={e => setStoreFilter(e.target.value ? Number(e.target.value) : undefined)}>
+          <option value="">All stores</option>
+          {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </FilterPanel>
+
+      <div className="relative mb-4 sm:max-w-sm">
+        <Search size={16} className="pointer-events-none absolute inset-y-0 left-3 my-auto text-slate-500" aria-hidden="true" />
+        <Input placeholder="Search riders" aria-label="Search riders" className="pl-9" value={search} onChange={e => setSearch(e.target.value)} />
       </div>
 
+      {error && <ErrorNote className="mb-4">{error}</ErrorNote>}
+
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-slate-400"><Loader2 size={24} className="animate-spin mr-2" /> Loading riders...</div>
+        <div className="flex justify-center py-20 text-slate-500" role="status" aria-label="Loading riders"><Loader2 size={24} className="animate-spin" /></div>
       ) : riders.length === 0 ? (
-        <div className="text-center py-20 text-slate-400">
-          <Bike size={40} className="mx-auto mb-3 text-slate-200" />
-          <p className="font-medium">No riders found</p>
-        </div>
+        !error && <div className="card"><EmptyState icon={Bike} text="No riders found" /></div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {riders.map(rider => (
-            <div key={rider.id} className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 hover:border-slate-200 hover:shadow-sm transition-all group">
-              <div className="flex items-start gap-3 mb-4">
-                <div className="relative shrink-0">
-                  <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#EA580C] to-[#0F766E] flex items-center justify-center text-white font-bold">
-                    {rider.name[0]}
+            <Card key={rider.id} title={rider.name} icon={Bike} action={<StatusBadge status={rider.status} />}>
+              <dl className="grid grid-cols-3 gap-2 text-center">
+                {[
+                  ['Rating', Number(rider.rating).toFixed(1)],
+                  ['Deliveries', rider.totalDeliveries],
+                  ['Earned', rupees(Math.round(rider.totalEarnings ?? 0))],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex min-w-0 flex-col-reverse rounded-lg bg-slate-50 px-1 py-2">
+                    <dt className="text-xs text-slate-500">{label}</dt>
+                    <dd className="truncate font-bold text-slate-900">{value}</dd>
                   </div>
-                  {rider.status === 'active' && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-white" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-slate-800 truncate">{rider.name}</h3>
-                  <div className="flex items-center gap-1 mt-0.5 text-xs text-slate-500">
-                    <Phone size={10} />{rider.mobile}
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    if (!can('riders.edit')) return;
-                    // Pending riders are activated by clearing their KYC, not
-                    // by flipping the status chip.
-                    if (rider.status === 'pending_verification') setKycRider(rider);
-                    else handleToggle(rider);
-                  }}
-                  className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${STATUS_COLOR[rider.status] ?? 'bg-slate-100 text-slate-500'}`}>
-                  {rider.status === 'pending_verification' ? 'pending KYC' : rider.status}
-                </button>
+                ))}
+              </dl>
+
+              <ul className="my-4 space-y-2 text-sm text-slate-700 [&_svg]:shrink-0 [&_svg]:text-slate-500">
+                <li className="flex items-center gap-2">
+                  <Phone size={16} aria-hidden="true" />
+                  <a href={`tel:${rider.mobile}`} className="min-w-0 flex-1 truncate hover:underline">{rider.mobile}</a>
+                  {rider.isOnline
+                    ? <span className="flex items-center gap-1.5 font-semibold text-green-700"><Wifi size={16} aria-hidden="true" /> Online</span>
+                    : <span className="flex items-center gap-1.5 text-slate-500"><WifiOff size={16} aria-hidden="true" /> Offline</span>}
+                </li>
+                <li className="flex items-center gap-2"><MapPin size={16} aria-hidden="true" /><span className="truncate">{rider.store?.name ?? '—'}</span></li>
+                <li className="flex items-center gap-2"><Bike size={16} aria-hidden="true" />
+                  <span className="truncate">{[rider.vehicleType && capital(rider.vehicleType), rider.vehicleNumber].filter(Boolean).join(' · ') || '—'}</span>
+                </li>
+              </ul>
+
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" className="flex-1 px-2" onClick={() => setHistoryRider(rider)}>
+                  <History size={16} aria-hidden="true" /> History
+                </Button>
+                {can('riders.edit') && <>
+                  <Button variant="outline" size="sm" className="flex-1 px-2" onClick={() => setKycRider(rider)}>
+                    <ShieldCheck size={16} aria-hidden="true" /> KYC
+                  </Button>
+                  <Button variant="outline" size="sm" className="flex-1 px-2" onClick={() => setModal({ open: true, rider })}>
+                    <Pencil size={16} aria-hidden="true" /> Edit
+                  </Button>
+                  <Button variant="outline" size="sm" className="border-red-200 px-2 text-red-600 hover:bg-red-50" aria-label={`Delete ${rider.name}`} title="Delete" onClick={() => handleDelete(rider)}>
+                    <Trash2 size={16} aria-hidden="true" />
+                  </Button>
+                </>}
               </div>
-
-              <div className="grid grid-cols-3 gap-2 mb-4">
-                <div className="text-center p-2 bg-slate-50 rounded-xl">
-                  <div className="flex items-center justify-center gap-1 text-amber-500 mb-0.5">
-                    <Star size={12} fill="currentColor" />
-                    <span className="font-bold text-sm text-slate-800">{Number(rider.rating).toFixed(1)}</span>
-                  </div>
-                  <div className="text-[10px] text-slate-400">Rating</div>
-                </div>
-                <div className="text-center p-2 bg-slate-50 rounded-xl">
-                  <div className="font-bold text-sm text-slate-800 mb-0.5">{rider.totalDeliveries}</div>
-                  <div className="text-[10px] text-slate-400">Deliveries</div>
-                </div>
-                <div className="text-center p-2 bg-slate-50 rounded-xl">
-                  <div className="flex items-center justify-center gap-0.5 mb-0.5">
-                    <TrendingUp size={10} className="text-green-600" />
-                    <span className="font-bold text-sm text-slate-800">₹{Math.round(rider.totalEarnings ?? 0)}</span>
-                  </div>
-                  <div className="text-[10px] text-slate-400">Earned</div>
-                </div>
-              </div>
-
-              {rider.store && (
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
-                  <div className="flex items-center gap-1.5">
-                    <MapPin size={11} className="text-[#EA580C] shrink-0" />
-                    <span className="truncate">{rider.store.name}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {rider.isOnline
-                      ? <><Wifi size={10} className="text-green-500" /><span className="text-green-600 text-[10px] font-semibold">Online</span></>
-                      : <><WifiOff size={10} className="text-slate-300" /><span className="text-slate-400 text-[10px]">Offline</span></>
-                    }
-                  </div>
-                </div>
-              )}
-              {rider.vehicleType && (
-                <div className="text-[10px] text-slate-400 mb-3">
-                  {rider.vehicleType === 'bike' ? '🏍️' : rider.vehicleType === 'scooter' ? '🛵' : rider.vehicleType === 'cycle' ? '🚲' : '🚗'}{' '}
-                  {rider.vehicleType.charAt(0).toUpperCase() + rider.vehicleType.slice(1)}
-                  {rider.vehicleNumber ? ` · ${rider.vehicleNumber}` : ''}
-                </div>
-              )}
-
-              <Button variant="outline" size="sm" className="w-full mb-2" onClick={() => setHistoryRider(rider)}>
-                <History size={12} /> Order history
-              </Button>
-
-              {can('riders.edit') && (
-                <div className="flex gap-2 pt-3 border-t border-slate-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => setKycRider(rider)}>
-                    <ShieldCheck size={12} /> KYC
-                  </Button>
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => setModal({ open: true, rider })}>
-                    <Edit2 size={12} /> Edit
-                  </Button>
-                  <Button variant="ghost" size="icon" className="text-red-500 hover:bg-red-50" onClick={() => handleDelete(rider)}>
-                    <Trash2 size={14} />
-                  </Button>
-                </div>
-              )}
-            </div>
+            </Card>
           ))}
         </div>
       )}

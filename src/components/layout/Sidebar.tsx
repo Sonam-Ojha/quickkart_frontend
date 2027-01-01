@@ -1,155 +1,105 @@
-import React, { useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import {
-  LayoutDashboard, ShoppingBag, MapPin, Package, Tag, Box, Warehouse,
-  Image, Ticket, Users2, Store, Bike, Users, MessageSquare, CreditCard,
-  Wallet, Bell, BarChart2, Shield, Settings, ChevronDown, ChevronRight,
-  Zap, Printer, HelpCircle, FileText, Globe2, Leaf, UtensilsCrossed, X, Sparkles, IndianRupee
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ChevronDown, X, Zap } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { NAV_ITEMS } from '../../config/navigation';
+import { NAV, findNav } from '../../config/navigation';
 import { usePermission } from '../../hooks/usePermission';
-
-const iconMap: Record<string, React.ElementType> = {
-  LayoutDashboard, ShoppingBag, MapPin, Package, Tag, Box, Warehouse,
-  Image, Ticket, Users2, Store, Bike, Users, MessageSquare, CreditCard,
-  Wallet, Bell, BarChart2, Shield, Settings, Printer, HelpCircle, FileText, Globe2, Leaf, UtensilsCrossed, Sparkles, IndianRupee,
-};
 
 interface SidebarProps {
   collapsed: boolean;
   mobileOpen: boolean;
   onClose: () => void;
+  onExpand: () => void;
 }
 
-export function Sidebar({ collapsed, mobileOpen, onClose }: SidebarProps) {
+const row = 'flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+const idle = 'text-slate-300 hover:bg-white/5 hover:text-white';
+
+export function Sidebar({ collapsed, mobileOpen, onClose, onExpand }: SidebarProps) {
   const { can } = usePermission();
-  const location = useLocation();
-  const [openGroups, setOpenGroups] = useState<string[]>(['/catalog']);
+  const active = findNav(useLocation().pathname);
+  const activeGroup = active?.group.label ?? '';
+  const [open, setOpen] = useState(activeGroup);
 
-  const toggleGroup = (href: string) => {
-    setOpenGroups(prev =>
-      prev.includes(href) ? prev.filter(h => h !== href) : [...prev, href]
-    );
-  };
+  // The group of the page you are on is always the open one.
+  useEffect(() => { setOpen(activeGroup); }, [activeGroup]);
 
-  // A child uses its own permission, else its group's; a group shows when it
-  // has at least one visible child.
-  const visibleItems = NAV_ITEMS
-    .map(item => item.children
-      ? { ...item, children: item.children.filter(c => {
-          const p = c.permission ?? item.permission;
-          return !p || can(p);
-        }) }
-      : item)
-    .filter(item => item.children
-      ? item.children.length > 0
-      : !item.permission || can(item.permission));
+  const groups = NAV
+    .map(g => ({ ...g, items: g.items.filter(i => !i.permission || can(i.permission)) }))
+    .filter(g => g.items.length > 0);
 
   return (
     <aside
       className={cn(
-        'flex flex-col h-full bg-[#0F1923] transition-all duration-300 select-none shrink-0',
+        'flex h-full shrink-0 select-none flex-col bg-[#0F1923] transition-all duration-300',
         // Mobile: off-canvas drawer. Desktop: static column.
         'fixed inset-y-0 left-0 z-40 w-64 max-w-[80vw] lg:static lg:z-auto lg:max-w-none lg:translate-x-0',
-        mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
+        mobileOpen ? 'visible translate-x-0 shadow-2xl' : 'invisible -translate-x-full lg:visible',
         collapsed ? 'lg:w-16' : 'lg:w-60'
       )}
     >
-      {/* Logo */}
-      <div className="flex items-center gap-2.5 px-4 py-4 border-b border-white/10">
-        <div className="w-8 h-8 rounded-lg bg-[#EA580C] flex items-center justify-center shrink-0">
-          <Zap size={16} className="text-white" />
+      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-white/10 px-4">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
+          <Zap size={16} aria-hidden="true" />
         </div>
-        {!collapsed && (
-          <div>
-            <span className="font-bold text-white text-sm" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-              Jhatpats
-            </span>
-            <span className="block text-[10px] text-slate-400 leading-none">Admin Panel</span>
-          </div>
-        )}
+        {!collapsed && <span className="font-display text-base font-extrabold text-white">Jhatpats</span>}
         <button
           onClick={onClose}
-          className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 lg:hidden"
+          className="ml-auto rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
           aria-label="Close menu"
         >
           <X size={18} />
         </button>
       </div>
 
-      {/* Nav */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-        {visibleItems.map(item => {
-          const Icon = iconMap[item.icon] ?? LayoutDashboard;
-          const isGroupOpen = openGroups.includes(item.href);
-          const isGroupActive = item.children?.some(c => location.pathname.startsWith(c.href));
+      <nav aria-label="Main menu" className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
+        {groups.map(({ label, icon: Icon, items }) => {
+          const isActive = label === activeGroup;
 
-          if (item.children) {
-            return (
-              <div key={item.href}>
-                <button
-                  onClick={() => toggleGroup(item.href)}
-                  title={collapsed ? item.label : undefined}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-lg text-sm transition-colors',
-                    isGroupActive
-                      ? 'text-white bg-white/10'
-                      : 'text-slate-400 hover:text-white hover:bg-white/5'
-                  )}
-                >
-                  <Icon size={16} className="shrink-0" />
-                  {!collapsed && (
-                    <>
-                      <span className="flex-1 text-left font-medium">{item.label}</span>
-                      {isGroupOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    </>
-                  )}
-                </button>
-                {!collapsed && isGroupOpen && (
-                  <div className="ml-4 mt-0.5 space-y-0.5 border-l border-white/10 pl-3">
-                    {item.children.map(child => (
-                      <NavLink
-                        key={child.href}
-                        to={child.href}
-                        // '/sellers' shouldn't also light up on '/sellers/approvals'.
-                        end={item.children!.some(c => c !== child && c.href.startsWith(child.href + '/'))}
-                        className={({ isActive }) => cn(
-                          'flex items-center gap-2.5 px-2 py-2 lg:py-1.5 rounded-lg text-sm lg:text-xs transition-colors',
-                          isActive
-                            ? 'text-[#EA580C] bg-orange-500/10 font-semibold'
-                            : 'text-slate-400 hover:text-white hover:bg-white/5'
-                        )}
-                      >
-                        {(() => {
-                          const ChildIcon = iconMap[child.icon] ?? Box;
-                          return <ChildIcon size={13} className="shrink-0" />;
-                        })()}
-                        {child.label}
-                      </NavLink>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          }
+          if (items[0].href === '/') return (
+            <Link key={label} to="/" aria-current={isActive ? 'page' : undefined} title={collapsed ? label : undefined} aria-label={label}
+              className={cn(row, collapsed && 'lg:justify-center lg:px-0', isActive ? 'bg-primary text-white' : idle)}>
+              <Icon size={18} className="shrink-0" aria-hidden="true" />
+              {!collapsed && label}
+            </Link>
+          );
 
+          const isOpen = open === label && !collapsed;
           return (
-            <NavLink
-              key={item.href}
-              to={item.href}
-              end={item.href === '/'}
-              className={({ isActive }) => cn(
-                'flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-lg text-sm transition-colors',
-                isActive
-                  ? 'text-white bg-[#EA580C]/20 text-[#FB923C] font-semibold'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+            <div key={label}>
+              <button
+                onClick={() => {
+                  if (collapsed) { onExpand(); setOpen(label); }
+                  else setOpen(isOpen ? '' : label);
+                }}
+                title={collapsed ? label : undefined}
+                aria-label={label}
+                aria-expanded={isOpen}
+                className={cn(row, collapsed && 'lg:justify-center lg:px-0', isActive ? 'bg-white/10 text-white' : idle)}
+              >
+                <Icon size={18} className={cn('shrink-0', isActive && 'text-orange-400')} aria-hidden="true" />
+                {!collapsed && (
+                  <>
+                    <span className="flex-1 text-left">{label}</span>
+                    <ChevronDown size={16} className={cn('transition-transform', isOpen && 'rotate-180')} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+              {isOpen && (
+                <div className="my-1 ml-5 space-y-0.5 border-l border-white/10 pl-3">
+                  {items.map(item => (
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      aria-current={active?.item.href === item.href ? 'page' : undefined}
+                      className={cn(row, 'h-10', active?.item.href === item.href ? 'bg-primary text-white' : idle)}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
               )}
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon size={16} className="shrink-0" />
-              {!collapsed && <span>{item.label}</span>}
-            </NavLink>
+            </div>
           );
         })}
       </nav>

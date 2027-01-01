@@ -135,7 +135,7 @@ export function BroadcastLog({ refreshKey }: { refreshKey: number }) {
                 <div className="flex items-center gap-2 shrink-0">
                   <DeliveryBadge b={b} />
                   <button onClick={() => remove(b.id)} title="Remove from log"
-                    className="p-1.5 rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition">
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 hover:bg-red-50 transition">
                     <Trash2 size={14} />
                   </button>
                 </div>

@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { money } from '../../lib/utils';
 import { usePermission } from '../../hooks/usePermission';
+import { useUrlState } from '../../hooks/useUrlState';
 import { catalogApi, Product, ProductPayload, Category, StoreVisibilityItem } from './api';
 import api from '../../lib/api';
 import ImageUploadField from '../../components/common/ImageUploadField';
@@ -466,8 +467,8 @@ function MultiAddModal({ categories, onClose, onSave }: {
                       onChange={e => update(row._id, 'isActive', e.target.checked)}
                       className="accent-[#EA580C] w-4 h-4 cursor-pointer" />
                   </div>
-                  <button onClick={() => removeRow(row._id)}
-                    className="p-1 rounded-lg [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 hover:bg-red-50 text-slate-300 hover:text-red-500 transition-all">
+                  <button onClick={() => removeRow(row._id)} aria-label="Remove row"
+                    className="p-1 rounded-lg hover:bg-red-50 text-slate-500 hover:text-red-500 transition-all">
                     <X size={14} />
                   </button>
                 </div>
@@ -1002,7 +1003,7 @@ export function ProductListPage({ store = false }: { store?: boolean } = {}) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useUrlState('search');
   const [categoryFilter, setCategoryFilter] = useState<number | undefined>();
   const [activeOnly, setActiveOnly] = useState(false);
   const [page, setPage] = useState(1);
@@ -1047,6 +1048,7 @@ export function ProductListPage({ store = false }: { store?: boolean } = {}) {
     } finally { setLoading(false); }
   }, [categoryFilter, search, activeOnly, page, status, store]);
 
+  useEffect(() => { setPage(1); }, [search]);   // the top search can change it too
   useEffect(() => { loadCategories(); }, [loadCategories]);
   useEffect(() => { loadProducts(); }, [loadProducts]);
 

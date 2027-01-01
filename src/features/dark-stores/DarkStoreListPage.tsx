@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { usePermission } from '../../hooks/usePermission';
+import { useUrlState } from '../../hooks/useUrlState';
 import api from '../../lib/api';
 import { darkStoreApi, DarkStore, DarkStorePayload } from './api';
 import { StaffLoginsModal, StaffOps } from '../food/StaffLoginsModal';
@@ -15,7 +16,7 @@ const storeStaffOps: StaffOps = {
 
 // ── Modal ─────────────────────────────────────────────────
 
-function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onClose: () => void; onSave: () => void }) {
+function StoreModal({ store, addIn, onClose, onSave }: { store?: DarkStore | null; addIn?: number; onClose: () => void; onSave: () => void }) {
   const [form, setForm] = useState<DarkStorePayload>({
     name: store?.name ?? '',
     address: store?.address ?? '',
@@ -38,8 +39,8 @@ function StoreModal({ store, onClose, onSave }: { store?: DarkStore | null; onCl
       const st = (sr.data.states as any[]).filter(s => s.isActive !== false);
       const ct = (cr.data.cities as any[]).filter(c => c.isActive !== false);
       setStates(st); setCities(ct);
-      // Editing: pre-select the state of the store's current city.
-      const cur = ct.find(c => (store?.cityId && c.id === store.cityId) ||
+      // Editing, or adding from Areas: pre-select the city and its state.
+      const cur = ct.find(c => (!store && c.id === addIn) || (store?.cityId && c.id === store.cityId) ||
         (!store?.cityId && store?.city && c.name.toLowerCase() === store.city.toLowerCase()));
       if (cur) {
         setStateId(cur.stateId);
@@ -186,7 +187,10 @@ export function DarkStoreListPage() {
   const [stores, setStores] = useState<DarkStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [modal, setModal] = useState<{ open: boolean; store?: DarkStore | null }>({ open: false });
+  // ?addIn=<city id> opens the add form for that city (from the Areas page).
+  const [addIn, setAddIn] = useUrlState('addIn');
+  const [modal, setModal] = useState<{ open: boolean; store?: DarkStore | null }>({ open: !!addIn && can('dark_stores.edit') });
+  const closeModal = () => { setModal({ open: false }); setAddIn(''); };
   const [deleteTarget, setDeleteTarget] = useState<DarkStore | null>(null);
   const [staffFor, setStaffFor] = useState<DarkStore | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -331,7 +335,7 @@ export function DarkStoreListPage() {
       )}
 
       {modal.open && (
-        <StoreModal store={modal.store} onClose={() => setModal({ open: false })} onSave={() => { setModal({ open: false }); load(); }} />
+        <StoreModal store={modal.store} addIn={Number(addIn) || undefined} onClose={closeModal} onSave={() => { closeModal(); load(); }} />
       )}
       {deleteTarget && (
         <DeleteConfirm name={deleteTarget.name} onConfirm={handleDelete} onClose={() => setDeleteTarget(null)} loading={deleting} />

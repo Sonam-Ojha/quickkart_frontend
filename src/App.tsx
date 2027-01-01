@@ -15,6 +15,8 @@ import { RegisterPage } from './features/auth/RegisterPage';
 // route is first visited, not on initial app boot.
 const DashboardPage         = lazy(() => import('./features/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const OrderListPage         = lazy(() => import('./features/orders/OrderListPage').then(m => ({ default: m.OrderListPage })));
+const OrderBoardPage        = lazy(() => import('./features/orders/OrderBoardPage').then(m => ({ default: m.OrderBoardPage })));
+const OrderPrintPage        = lazy(() => import('./features/orders/OrderPrintPage').then(m => ({ default: m.OrderPrintPage })));
 const PrintOrdersPage       = lazy(() => import('./features/print-orders/PrintOrdersPage').then(m => ({ default: m.PrintOrdersPage })));
 const RestaurantListPage    = lazy(() => import('./features/food/RestaurantListPage').then(m => ({ default: m.RestaurantListPage })));
 // Restaurant partner panel (separate login, no admin shell)
@@ -106,12 +108,18 @@ export default function App() {
               <Route path="settings" element={<SellerSettingsPage />} />
             </Route>
 
+            {/* Paper only: no menu around it. */}
+            <Route element={<ProtectedRoute permission="orders.view" />}>
+              <Route path="orders/print" element={<OrderPrintPage />} />
+            </Route>
+
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route index element={<DashboardPage />} />
 
                 <Route element={<ProtectedRoute permission="orders.view" />}>
                   <Route path="orders"       element={<OrderListPage />} />
+                  <Route path="orders/board" element={<OrderBoardPage />} />
                   <Route path="print-orders" element={<PrintOrdersPage />} />
                   <Route path="food/orders"  element={<FoodOrdersPage />} />
                   <Route path="tracking"     element={<LiveTrackingPage />} />

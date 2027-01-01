@@ -1,185 +1,143 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { MapPin, Bike, RefreshCw, Circle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Bike, CircleAlert, ExternalLink, LocateFixed, MapPinOff, Phone, RefreshCw, ShoppingBag, Wifi, WifiOff } from 'lucide-react';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorNote } from '../../components/common/ErrorNote';
 import { PageHeader } from '../../components/common/PageHeader';
+import { StatCard } from '../../components/common/StatCard';
+import { StatusBadge } from '../../components/common/StatusBadge';
+import { Button } from '../../components/ui/button';
+import { cn, formatDateTime, timeAgo } from '../../lib/utils';
 import { riderApi, type Rider } from '../riders/api';
 
-function StatusDot({ online }: { online: boolean }) {
+const REFRESH_MS = 30_000;
+// The rider app sends its location every 10 seconds while the rider is online.
+// Nothing for two minutes means the app is closed or its GPS is off.
+const LIVE_MS = 2 * 60_000;
+
+const hasLocation = (r: Rider) => r.currentLat != null && r.currentLng != null;
+const isLive = (r: Rider) =>
+  r.isOnline && hasLocation(r) && !!r.locationUpdatedAt && Date.now() - new Date(r.locationUpdatedAt).getTime() < LIVE_MS;
+// Live first, then online, then everyone else.
+const rank = (r: Rider) => (isLive(r) ? 0 : r.isOnline ? 1 : 2);
+
+function RiderPanel({ rider }: { rider: Rider }) {
+  const live = isLive(rider);
+  const { data: orders, isError } = useQuery({
+    queryKey: ['rider-active-orders', rider.id],
+    queryFn: () => riderApi.history(rider.id, { status: 'active', limit: 5 }).then(r => r.orders),
+    refetchInterval: REFRESH_MS,
+  });
+  // 4 decimals is about 11 m: the map reloads when the rider moves, not on GPS noise.
+  const point = hasLocation(rider) ? `${Number(rider.currentLat).toFixed(4)},${Number(rider.currentLng).toFixed(4)}` : null;
+
   return (
-    <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${online ? 'bg-green-500' : 'bg-slate-300'}`} />
+    <Card title={rider.name} icon={Bike} flush action={<StatusBadge status={rider.isOnline ? 'online' : 'offline'} />}>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm sm:px-5 [&_svg]:shrink-0">
+        <a href={`tel:${rider.mobile}`} className="flex items-center gap-2 font-medium text-slate-700 hover:underline">
+          <Phone size={16} className="text-slate-500" aria-hidden="true" />{rider.mobile}
+        </a>
+        <span className="flex flex-wrap items-center gap-2 text-slate-700">
+          <ShoppingBag size={16} className="text-slate-500" aria-hidden="true" />
+          {isError ? 'Orders did not load' : !orders ? '…' : !orders.length ? 'No order now' : orders.map(o => (
+            <Link key={o.id} to={`/orders?id=${o.id}`} className="font-semibold text-primary-dark hover:underline">Order #{o.id}</Link>
+          ))}
+        </span>
+        {point && (
+          <a href={`https://www.google.com/maps/search/?api=1&query=${point}`} target="_blank" rel="noreferrer"
+            className="flex items-center gap-2 font-semibold text-primary-dark hover:underline sm:ml-auto">
+            <ExternalLink size={16} aria-hidden="true" />Open in Maps
+          </a>
+        )}
+      </div>
+
+      {point && (
+        <p className={cn('flex items-center gap-2 border-t px-4 py-2.5 text-sm font-medium sm:px-5',
+          live ? 'border-green-100 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
+          {live ? <LocateFixed size={16} className="shrink-0" aria-hidden="true" /> : <CircleAlert size={16} className="shrink-0" aria-hidden="true" />}
+          {live ? 'Live location'
+            : `Old location${rider.locationUpdatedAt ? `: ${formatDateTime(rider.locationUpdatedAt)}` : ''}${rider.isOnline ? '. App closed or GPS off' : ''}`}
+        </p>
+      )}
+
+      {point
+        ? <iframe key={rider.id} title={`Map: ${rider.name}`} className="block h-[22rem] w-full border-0 lg:h-[30rem]"
+            src={`https://maps.google.com/maps?q=${point}&z=15&output=embed`} allowFullScreen />
+        : <div className="border-t border-slate-100"><EmptyState icon={MapPinOff} text="No location yet" /></div>}
+    </Card>
   );
 }
 
 export function LiveTrackingPage() {
-  const [riders, setRiders]   = useState<Rider[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const selected = riders.find(rider => rider.id === selectedId);
+  const [picked, setPicked] = useState<number | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    riderApi.getAll()
-      .then(list => {
-        setRiders(list);
-        setLoadFailed(false);
-        setLastRefresh(new Date());
-      })
-      .catch(() => setLoadFailed(true))
-      .finally(() => setLoading(false));
-  }, []);
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: ['tracking-riders'],
+    queryFn: () => riderApi.getAll(),
+    staleTime: 0,
+    refetchInterval: REFRESH_MS,
+  });
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(load, 30000); // auto-refresh every 30s
-    return () => clearInterval(interval);
-  }, [load]);
+  // Riders who can't take orders (KYC pending, suspended…) are not tracked.
+  const riders = (data ?? []).filter(r => r.status === 'active' || r.isOnline)
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  // Until someone is picked, show the first rider, so the map is there at once.
+  const selected = riders.find(r => r.id === picked) ?? riders[0];
 
-  const online  = riders.filter(r => r.isOnline);
-  const offline = riders.filter(r => !r.isOnline);
+  // Hold on to the first rider shown: a refresh must not swap the map under the reader.
+  const firstId = riders[0]?.id;
+  useEffect(() => { if (picked === null && firstId) setPicked(firstId); }, [picked, firstId]);
+
+  const pick = (id: number) => {
+    setPicked(id);
+    // On a phone the map is below the list.
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
+  const online = riders.filter(r => r.isOnline).length;
+  const count = (n: number) => (data ? n : '—');
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Live Tracking"
-        subtitle="Real-time rider locations and order status"
-        breadcrumbs={[{ label: 'Home' }, { label: 'Live Tracking' }]}
-      />
+    <div>
+      <PageHeader title="Live Tracking" action={
+        <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
+          <RefreshCw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> Refresh
+        </Button>
+      } />
 
-      {/* Stats bar */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: 'Online Riders', value: online.length, color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-100' },
-          { label: 'Offline Riders', value: offline.length, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-100' },
-          { label: 'Total Riders', value: riders.length, color: 'text-[#EA580C]', bg: 'bg-orange-50', border: 'border-orange-100' },
-        ].map(s => (
-          <div key={s.label} className={`${s.bg} border ${s.border} rounded-2xl p-4 text-center`}>
-            <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
-            <div className="text-xs text-slate-500 mt-0.5">{s.label}</div>
-          </div>
-        ))}
+      {isError && <ErrorNote className="mb-4">Riders did not refresh</ErrorNote>}
+
+      <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <StatCard label="Online" icon={Wifi} value={count(online)} />
+        <StatCard label="Offline" icon={WifiOff} value={count(riders.length - online)} />
+        <StatCard label="Live location" icon={LocateFixed} value={count(riders.filter(isLive).length)} className="col-span-2 sm:col-span-1" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Rider list */}
-        <div className="lg:col-span-1 bg-white rounded-2xl border border-slate-100 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-50">
-            <h3 className="font-semibold text-slate-800 text-sm">All Riders</h3>
-            <button onClick={load} disabled={loading}
-              className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#EA580C] transition-colors">
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              {lastRefresh.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-            </button>
-          </div>
-          <div className="divide-y divide-slate-50 max-h-[500px] overflow-y-auto">
-            {loadFailed && (
-              <div role="status" className="px-4 py-3 text-sm text-red-600">Could not refresh riders. Try again.</div>
-            )}
-            {loading && riders.length === 0 ? (
-              <div className="py-10 text-center text-slate-300 text-sm">Loading...</div>
-            ) : loadFailed && riders.length === 0 ? null : riders.length === 0 ? (
-              <div className="py-10 text-center text-slate-300 text-sm">No riders found</div>
-            ) : (
-              [...online, ...offline].map(r => (
-                <button key={r.id} onClick={() => setSelectedId(r.id === selectedId ? null : r.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${selected?.id === r.id ? 'bg-orange-50' : 'hover:bg-slate-50'}`}>
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${r.isOnline ? 'bg-green-100' : 'bg-slate-100'}`}>
-                    <Bike size={16} className={r.isOnline ? 'text-green-600' : 'text-slate-400'} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <StatusDot online={r.isOnline} />
-                      <span className="text-sm font-medium text-slate-800 truncate">{r.name}</span>
-                    </div>
-                    <div className="text-xs text-slate-400 mt-0.5 truncate">{r.mobile}</div>
-                  </div>
-                  {r.currentLat && r.currentLng ? (
-                    <MapPin size={13} className="text-[#EA580C] shrink-0" />
-                  ) : (
-                    <Circle size={13} className="text-slate-200 shrink-0" />
-                  )}
+      {!data ? !isError && <div className="card h-72 animate-pulse bg-slate-50" role="status" aria-label="Loading" />
+        : !riders.length ? <div className="card"><EmptyState icon={Bike} text="No active riders" /></div> : (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+          <Card title="Riders" icon={Bike} flush>
+            <div className="max-h-[20rem] overflow-y-auto lg:max-h-[36rem]">
+              {riders.map(r => (
+                <button key={r.id} type="button" aria-pressed={r.id === selected?.id} onClick={() => pick(r.id)}
+                  className={cn('list-row list-row-link border-l-4 border-l-transparent', r.id === selected?.id && 'border-l-primary bg-primary-soft')}>
+                  <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', r.isOnline ? 'bg-green-600' : 'bg-slate-300')}>
+                    <span className="sr-only">{r.isOnline ? 'Online' : 'Offline'}</span>
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{r.name}</span>
+                  <span className={cn('shrink-0', isLive(r) ? 'font-semibold text-green-700' : r.isOnline ? 'font-medium text-amber-800' : 'text-slate-500')}>
+                    {isLive(r) ? 'Live' : hasLocation(r) && r.locationUpdatedAt ? timeAgo(r.locationUpdatedAt) : 'No location'}
+                  </span>
                 </button>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Detail / Map panel */}
-        <div className="lg:col-span-2 space-y-4">
-          {selected ? (
-            <>
-              {/* Rider detail card */}
-              <div className="bg-white rounded-2xl border border-slate-100 p-5">
-                <div className="flex items-start gap-4">
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${selected.isOnline ? 'bg-green-100' : 'bg-slate-100'}`}>
-                    <Bike size={22} className={selected.isOnline ? 'text-green-600' : 'text-slate-400'} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-semibold text-slate-900">{selected.name}</h3>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${selected.isOnline ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-                        {selected.isOnline ? 'Online' : 'Offline'}
-                      </span>
-                    </div>
-                    <div className="text-sm text-slate-500 mt-1">{selected.mobile}</div>
-                    <div className="mt-3 grid grid-cols-2 gap-3">
-                      <div className="bg-slate-50 rounded-xl p-3">
-                        <div className="text-xs text-slate-400 mb-1">Location</div>
-                        {selected.currentLat && selected.currentLng ? (
-                          <div className="text-xs font-mono text-slate-700">
-                            {Number(selected.currentLat).toFixed(4)}, {Number(selected.currentLng).toFixed(4)}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-slate-400">Not available</div>
-                        )}
-                      </div>
-                      <div className="bg-slate-50 rounded-xl p-3">
-                        <div className="text-xs text-slate-400 mb-1">Last update</div>
-                        <div className="text-xs text-slate-700">
-                          {selected.locationUpdatedAt
-                            ? new Date(selected.locationUpdatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-                            : '—'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Map */}
-              {selected.currentLat && selected.currentLng ? (
-                <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-50 flex items-center gap-2">
-                    <MapPin size={14} className="text-[#EA580C]" />
-                    <span className="text-sm font-medium text-slate-700">Last Known Location</span>
-                  </div>
-                  <iframe
-                    title="rider-map"
-                    width="100%"
-                    height="320"
-                    style={{ border: 0 }}
-                    src={`https://maps.google.com/maps?q=${selected.currentLat},${selected.currentLng}&z=15&output=embed`}
-                    allowFullScreen
-                  />
-                </div>
-              ) : (
-                <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center">
-                  <MapPin size={32} className="text-slate-200 mx-auto mb-3" />
-                  <p className="text-slate-400 text-sm">No location data for this rider</p>
-                  <p className="text-slate-300 text-xs mt-1">Location updates when rider is on an active delivery</p>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center h-full flex flex-col items-center justify-center min-h-[300px]">
-              <Bike size={40} className="text-slate-200 mb-4" />
-              <p className="text-slate-400 font-medium">Select a rider</p>
-              <p className="text-slate-300 text-sm mt-1">Click any rider from the list to see their location</p>
-              <div className="mt-6 text-xs text-slate-300">Auto-refreshes every 30 seconds</div>
+              ))}
             </div>
-          )}
+          </Card>
+          <div ref={panel} className="scroll-mt-4 lg:col-span-2">{selected && <RiderPanel key={selected.id} rider={selected} />}</div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

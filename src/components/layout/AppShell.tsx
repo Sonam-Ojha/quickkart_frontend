@@ -73,6 +73,7 @@ export function AppShell() {
         collapsed={isDesktop && collapsed}
         mobileOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
+        onExpand={() => setCollapsed(false)}
       />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar onToggleSidebar={handleToggle} />

@@ -2,9 +2,9 @@ import React from 'react';
 import { Menu, Search, ChevronDown, LogOut, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
-import { cn } from '../../lib/utils';
 import NotificationBell from '../ui/NotificationBell';
 import { OrderAlerts } from './OrderAlerts';
+import { GlobalSearch } from './GlobalSearch';
 
 const roleLabels: Record<string, string> = {
   super_admin: 'Super Admin',
@@ -35,21 +35,21 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
         <Menu size={18} />
       </button>
 
-      {/* Search — inline on sm+, behind an icon on mobile */}
+      {/* Search: in the bar on a computer, behind an icon on a phone */}
+      <div className="hidden max-w-md flex-1 sm:block"><GlobalSearch /></div>
       <button
         onClick={() => setMobileSearch(v => !v)}
         aria-label="Search"
+        aria-expanded={mobileSearch}
         className="sm:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
       >
         <Search size={18} />
       </button>
-      <div className={`${mobileSearch ? 'absolute left-0 right-0 top-14 z-30 px-3 py-2 bg-white border-b border-slate-100 shadow-sm' : 'hidden'} sm:relative sm:block sm:flex-1 sm:max-w-sm sm:p-0 sm:border-0 sm:shadow-none sm:bg-transparent`}>
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          placeholder="Search orders, products..."
-          className="w-full h-8 pl-9 pr-3 text-sm bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-transparent placeholder:text-slate-400"
-        />
-      </div>
+      {mobileSearch && (
+        <div className="absolute inset-x-0 top-14 z-30 border-b border-slate-200 bg-white p-3 sm:hidden">
+          <GlobalSearch autoFocus onDone={() => setMobileSearch(false)} />
+        </div>
+      )}
 
       <div className="flex items-center gap-1 sm:gap-2 ml-auto">
         {/* New-order sound + pop-up cards */}
@@ -62,14 +62,16 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
         <div className="relative">
           <button
             onClick={() => setDropdownOpen(v => !v)}
+            aria-label="My account"
+            aria-expanded={dropdownOpen}
             className="flex items-center gap-2 sm:gap-2.5 pl-1.5 sm:pl-2 pr-2 sm:pr-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#EA580C] to-[#0F766E] flex items-center justify-center text-white text-xs font-bold">
+            <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold">
               {user?.name?.[0] ?? 'A'}
             </div>
             <div className="hidden md:block text-left">
               <div className="text-sm font-semibold text-slate-800 leading-none">{user?.name ?? 'Admin'}</div>
-              <div className="text-[10px] text-slate-400 leading-none mt-0.5">
+              <div className="text-xs text-slate-500 leading-none mt-1">
                 {roleLabels[user?.role ?? ''] ?? user?.role}
               </div>
             </div>

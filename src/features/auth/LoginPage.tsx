@@ -1,19 +1,33 @@
 import React, { useState } from 'react';
 import { IDLE_NOTICE_KEY } from '../../hooks/useIdleLogout';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Zap, User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { Zap, Eye, EyeOff, AlertCircle, ChevronRight, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { authApi } from './api';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { requestNotificationPermission, listenForegroundMessages } from '../../lib/firebase';
 import api from '../../lib/api';
+import { cn } from '../../lib/utils';
+import { LoginShelves } from './LoginShelves';
 import { partnerApi } from '../partner/api';
 import { usePartnerStore } from '../partner/partner.store';
 import { sellerApi } from '../seller-panel/api';
 import { useSellerStore } from '../seller-panel/seller.store';
 import { storeApi } from '../store-panel/api';
 import { useStoreAuth } from '../store-panel/store.store';
+
+const FIELD = 'h-[52px] rounded-xl border-[1.5px] border-slate-300 px-4 text-base';
+
+// The last email / mobile number, kept on this device only. The password is never saved here.
+const SAVED_ID_KEY = 'qk-login-id';
+const readSavedId = () => { try { return localStorage.getItem(SAVED_ID_KEY) ?? ''; } catch { return ''; } };
+const writeSavedId = (id: string) => {
+  try {
+    if (id) localStorage.setItem(SAVED_ID_KEY, id);
+    else localStorage.removeItem(SAVED_ID_KEY);
+  } catch { /* storage is blocked: just don't remember */ }
+};
 
 interface PanelChoice { key: string; kind: string; name: string; enter: () => void }
 
@@ -27,7 +41,10 @@ export function LoginPage() {
   // Set when one mobile + password opens more than one panel — the person picks which.
   const [choices, setChoices] = useState<PanelChoice[] | null>(null);
 
-  const [email, setEmail] = useState('');
+  const [savedId] = useState(readSavedId);
+  const [email, setEmail] = useState(savedId);
+  const [remember, setRemember] = useState(true);
+  const [capsOn, setCapsOn] = useState(false);
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -35,8 +52,10 @@ export function LoginPage() {
   const [error, setError] = useState(() => {
     if (sessionStorage.getItem(IDLE_NOTICE_KEY) !== '1') return '';
     sessionStorage.removeItem(IDLE_NOTICE_KEY);
-    return 'You were signed out after 15 minutes of inactivity. Please sign in again.';
+    return 'Signed out after 15 minutes. Please sign in again.';
   });
+
+  const checkCaps = (e: React.KeyboardEvent) => setCapsOn(e.getModifierState('CapsLock'));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +92,7 @@ export function LoginPage() {
           const r = store.value;
           found.push({ key: 'store', kind: 'Dark store', name: r.store?.name ?? 'Store panel', enter: () => { storeLogin(r.token, r.staff, r.store); navigate('/store', { replace: true }); } });
         }
+        if (found.length > 0) writeSavedId(remember ? id : '');
         if (found.length === 1) { found[0].enter(); return; }
         if (found.length > 1) { setChoices(found); return; }
         // Nothing matched: show a useful reason — a switched-off login or no connection beats "wrong password".
@@ -80,6 +100,7 @@ export function LoginPage() {
         throw failures.find(e => !e?.response || e.response.status !== 401) ?? failures[failures.length - 1];
       }
       const data = await authApi.login({ email: id, password });
+      writeSavedId(remember ? id : '');
       login(data.user, data.token);
       // Request browser notification permission and save FCM token
       requestNotificationPermission().then((token) => {
@@ -108,147 +129,102 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
-      {/* Left panel */}
-      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-[#0F1923] p-12 relative overflow-hidden">
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#EA580C]/10 blur-3xl" />
-          <div className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-[#0F766E]/10 blur-3xl" />
-        </div>
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-16">
-            <div className="w-10 h-10 rounded-xl bg-[#EA580C] flex items-center justify-center">
-              <Zap size={20} className="text-white" />
-            </div>
-            <span className="font-bold text-white text-xl" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-              Jhatpats
-            </span>
+    <div className="relative grid min-h-dvh place-items-center overflow-hidden bg-[#0C5A53] px-4 py-8">
+      <LoginShelves />
+
+      <main className="relative w-full max-w-[430px] rounded-[22px] bg-white px-[22px] py-7 shadow-[0_28px_70px_rgba(2,33,30,0.5)] sm:p-9">
+        <div className="flex items-center gap-3">
+          <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl bg-[#EA580C]">
+            <Zap size={22} className="text-white" />
           </div>
-          <h2 className="text-4xl font-bold text-white leading-tight mb-4" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-            Manage your<br />
-            <span className="text-[#EA580C]">quick commerce</span><br />
-            operations
-          </h2>
-          <p className="text-slate-400 text-lg">
-            Real-time orders, riders, inventory and customer insights — all in one panel.
-          </p>
+          <span className="font-display text-[22px] font-extrabold text-slate-900">Jhatpats</span>
         </div>
-        <div className="relative z-10 grid grid-cols-3 gap-4">
-          {[
-            { label: 'Active Stores', value: '24' },
-            { label: 'Orders Today', value: '1,847' },
-            { label: 'Avg Delivery', value: '18 min' },
-          ].map(s => (
-            <div key={s.label} className="bg-white/5 rounded-xl p-4 border border-white/10">
-              <div className="text-2xl font-bold text-white" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{s.value}</div>
-              <div className="text-xs text-slate-400 mt-1">{s.label}</div>
-            </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Right panel */}
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-md">
-          <div className="flex items-center gap-2.5 mb-10 lg:hidden">
-            <div className="w-9 h-9 rounded-xl bg-[#EA580C] flex items-center justify-center">
-              <Zap size={18} className="text-white" />
-            </div>
-            <span className="font-bold text-slate-900 text-xl" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Jhatpats Admin</span>
+        <h1 className="mb-5 mt-6 font-display text-[29px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[34px]">
+          {choices ? 'Choose panel' : 'Sign in'}
+        </h1>
+
+        {error && (
+          <div role="alert" className="mb-5 flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertCircle size={16} className="shrink-0" />
+            {error}
           </div>
+        )}
 
-          <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-            Welcome back
-          </h1>
-          <p className="text-slate-500 text-sm mb-8">Admin team: use your email · Restaurants: use your mobile number</p>
-
-          {error && (
-            <div className="flex items-center gap-2.5 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 mb-5 text-sm">
-              <AlertCircle size={16} className="shrink-0" />
-              {error}
-            </div>
-          )}
-
-          {choices ? (
-            <div className="space-y-3">
-              <p className="text-sm text-slate-600">This number has more than one panel. Which one do you want to open?</p>
-              {choices.map(c => (
-                <button key={c.key} type="button" onClick={c.enter}
-                  className="w-full text-left rounded-xl border border-slate-200 bg-white px-4 py-3 hover:border-[#EA580C] hover:bg-orange-50 transition-colors">
-                  <span className="block text-[11px] font-bold uppercase tracking-wide text-[#EA580C]">{c.kind}</span>
-                  <span className="block font-semibold text-slate-900">{c.name}</span>
-                </button>
-              ))}
-              <button type="button" onClick={() => { setChoices(null); setPassword(''); }} className="text-sm text-slate-500 underline">Use a different login</button>
-            </div>
-          ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+        {choices ? (
+          <div className="space-y-3">
+            {choices.map(c => (
+              <button key={c.key} type="button" onClick={c.enter}
+                className="flex w-full items-center gap-3 rounded-xl border-[1.5px] border-slate-300 bg-white px-4 py-3 text-left transition-colors hover:border-[#EA580C] hover:bg-orange-50">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-slate-900">{c.name}</span>
+                  <span className="block text-sm text-slate-500">{c.kind}</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-slate-400" />
+              </button>
+            ))}
+            <Button type="button" variant="outline" onClick={() => { setChoices(null); setPassword(''); }}
+              className="h-[52px] w-full rounded-xl border-[#0F766E]/40 text-base text-[#0F766E] hover:bg-teal-50">
+              Back
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-[18px]">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Email or mobile number</label>
-              <div className="relative">
-                <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <Input
-                  type="text"
-                  autoComplete="username"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="pl-9"
-                  placeholder="Email (admin) or mobile number (restaurant)"
-                  required
-                  autoFocus
-                />
-              </div>
+              <label htmlFor="login-id" className="mb-1.5 block text-[15px] font-semibold text-slate-800">Email or mobile number</label>
+              <Input
+                id="login-id"
+                type="text"
+                autoComplete="username"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                className={FIELD}
+                required
+                autoFocus={!savedId}
+              />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
+              <label htmlFor="login-password" className="mb-1.5 block text-[15px] font-semibold text-slate-800">Password</label>
               <div className="relative">
-                <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <Input
+                  id="login-password"
                   type={showPass ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="pl-9 pr-10"
-                  placeholder="••••••••"
+                  onKeyDown={checkCaps}
+                  onKeyUp={checkCaps}
+                  onBlur={() => setCapsOn(false)}
+                  className={cn(FIELD, 'pr-14')}
                   required
+                  autoFocus={!!savedId}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={showPass ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-1 my-auto flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800"
                 >
-                  {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                  {showPass ? <EyeOff size={20} /> : <Eye size={20} />}
                 </button>
               </div>
+              {capsOn && (
+                <p role="status" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-amber-700">
+                  <AlertCircle size={15} className="shrink-0" /> Caps Lock is on
+                </p>
+              )}
             </div>
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
-                <input type="checkbox" className="rounded accent-[#EA580C]" defaultChecked />
-                Remember me
-              </label>
-              <button type="button" className="text-[#EA580C] hover:underline font-medium">
-                Forgot password?
-              </button>
-            </div>
-            <Button type="submit" size="lg" className="w-full mt-2" disabled={loading}>
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Signing in...
-                </span>
-              ) : 'Sign in'}
+            <label className="flex w-fit cursor-pointer items-center gap-2.5 text-[15px] text-slate-700">
+              <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="h-[18px] w-[18px] accent-[#EA580C]" />
+              Remember me
+            </label>
+            <Button type="submit" disabled={loading} className="h-[54px] w-full rounded-xl text-[17px] font-bold">
+              {loading && <Loader2 size={18} className="animate-spin" />}
+              {loading ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
-          )}
-
-
-          <p className="text-center text-xs text-slate-400 mt-6">
-            Jhatpats Admin · v1.0 · Secured with JWT
-          </p>
-        </div>
-      </div>
+        )}
+      </main>
     </div>
   );
 }

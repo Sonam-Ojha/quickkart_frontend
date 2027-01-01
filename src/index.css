@@ -19,3 +19,49 @@ html, body, #root {
 }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; }
+
+/* ── Shared admin look ─────────────────────────────────────────────────────
+   One place for the styles every page uses. Use the components in
+   components/common (Card, StatCard, PageHeader, Filters…); they apply these. */
+@layer components {
+  .page-title   { @apply font-display text-xl font-extrabold text-slate-900 sm:text-2xl; }
+
+  .card         { @apply min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white; }
+  .card-head    { @apply flex min-h-[3.25rem] items-center gap-2.5 border-b border-slate-100 px-4 py-2 sm:px-5; }
+  .card-icon    { @apply h-[1.125rem] w-[1.125rem] shrink-0 text-primary; }
+  .card-title   { @apply min-w-0 flex-1 truncate font-display text-sm font-bold text-slate-900 sm:text-base; }
+  .card-body    { @apply p-4 sm:p-5; }
+
+  .list-row     { @apply flex min-h-[3.25rem] w-full items-center gap-3 border-t border-slate-100 px-4 py-2.5 text-left text-sm first:border-t-0 sm:px-5; }
+  .list-row-link{ @apply transition-colors hover:bg-primary-soft/50 focus-visible:bg-primary-soft/50 focus-visible:outline-none; }
+
+  .data-table    { @apply w-full text-sm text-slate-700; }
+  .data-table th { @apply whitespace-nowrap bg-slate-50 px-4 py-3 text-left font-semibold text-slate-600 sm:px-5; }
+  .data-table td { @apply border-t border-slate-100 px-4 py-3 sm:px-5; }
+
+  /* An order that needs attention: a red edge on the first cell, so the text stays easy to read. */
+  .row-late, tr.row-late > td:first-child { box-shadow: inset 4px 0 0 theme('colors.red.600'); }
+  tr.row-late   { box-shadow: none; }
+  .tick         { @apply h-4 w-4 cursor-pointer align-middle accent-primary; }
+
+  /* One order on paper; also fits an 80 mm roll. */
+  .sheet        { @apply mb-6 border border-slate-300 bg-white p-4 text-[13px] leading-snug text-black print:mb-0 print:border-0 print:p-0; break-after: page; }
+  .sheet:last-child { break-after: auto; }
+
+  .drawer       { @apply fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-slate-50 shadow-2xl focus:outline-none; animation: drawer-in .2s ease-out; }
+  @keyframes drawer-in { from { transform: translateX(100%); } }
+  @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
+
+  .field        { @apply h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary; }
+  .field-label  { @apply block space-y-1.5 text-sm font-medium text-slate-700; }
+  .filter-panel { @apply mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-secondary/20 bg-secondary-soft p-4; }
+  .chip         { @apply h-9 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:border-primary hover:text-primary-dark; }
+  .tag          { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold; }
+  .chip-on      { @apply border-primary bg-primary text-white hover:text-white; }
+}
+
+/* Live animation in the festival theme preview */
+@keyframes theme-fall {
+  from { transform: translateY(-12px); }
+  to   { transform: translateY(300px); }
+}

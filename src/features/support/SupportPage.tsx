@@ -5,6 +5,7 @@ import { StatCard } from '../../components/common/StatCard';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { formatDateTime } from '../../lib/utils';
+import { useUrlState } from '../../hooks/useUrlState';
 import { supportApi, SupportTicket, SupportStats } from './api';
 
 const STATUS_COLOR: Record<string, string> = {
@@ -218,7 +219,7 @@ export function SupportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
   const [search, setSearch]   = useState('');
-  const [status, setStatus]   = useState('all');
+  const [status, setStatus]   = useUrlState('status', 'all');
   const [category, setCategory] = useState('all');
   const [selected, setSelected] = useState<SupportTicket | null>(null);
 

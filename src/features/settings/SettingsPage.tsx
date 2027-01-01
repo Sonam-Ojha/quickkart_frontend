@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Save, Loader2, AlertCircle, CheckCircle2, Plus, Trash2,
-  FileText, Phone, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing, Megaphone,
+  FileText, Phone, Timer, Truck, ShieldCheck, Smartphone, Sparkles, Clock, IndianRupee, KeyRound, BellRing, Megaphone,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { PromoPostersPanel } from './PromoPostersPanel';
@@ -34,6 +34,7 @@ const TABS = [
   { id: 'branding', label: 'Branding',         desc: 'Footer text, address & copyright',     Icon: FileText    },
   { id: 'contact',  label: 'Contact & Support', desc: 'Support email & phone number',         Icon: Phone       },
   { id: 'delivery', label: 'Delivery',          desc: 'Fees, thresholds & delivery radius',   Icon: Truck       },
+  { id: 'orders',   label: 'Orders',            desc: 'Late order time & daily report',       Icon: Timer       },
   { id: 'charges',  label: 'Charges',           desc: 'All order charges — enable/disable & set amounts', Icon: IndianRupee },
   { id: 'auth',     label: 'Auth & OTP',        desc: 'OTP length, expiry & attempt limits',  Icon: ShieldCheck },
   { id: 'app',      label: 'App Config',        desc: 'Minimum supported app version',        Icon: Smartphone  },
@@ -77,6 +78,12 @@ const GROUPS: Record<Exclude<TabId, 'why' | 'service' | 'charges' | 'otp' | 'sou
     { key: 'free_delivery_threshold', label: 'Free Delivery Above',  type: 'number', suffix: '₹',  hint: 'Orders above this amount get free delivery' },
     { key: 'handling_charge',         label: 'Handling Charge',      type: 'number', suffix: '₹',  hint: 'Platform handling fee per order' },
     { key: 'max_delivery_radius',     label: 'Max Delivery Radius',  type: 'number', suffix: 'km', hint: 'Maximum distance for delivery' },
+  ],
+  orders: [
+    { key: 'late_accept_min',    label: 'Late when not confirmed in',  type: 'number', suffix: 'min', hint: 'A pending order turns red after this' },
+    { key: 'late_rider_min',     label: 'Late when no rider in',       type: 'number', suffix: 'min', hint: 'Counted from when the order was placed' },
+    { key: 'late_delivery_min',  label: 'Late when not delivered in',  type: 'number', suffix: 'min', hint: 'Counted from when the order was placed' },
+    { key: 'daily_report_email', label: 'Daily report email',          type: 'text', full: true, hint: "Yesterday's report comes at 8 AM. Put a comma between two emails. Empty = no report" },
   ],
   auth: [
     { key: 'otp_length',       label: 'OTP Length',    type: 'number', options: ['4', '6'], hint: 'Number of digits customers enter to log in' },

@@ -5,6 +5,10 @@ export default {
   theme: {
     extend: {
       colors: {
+        // The admin's two brand colours. Change them here and every shared
+        // component follows: primary = main action, secondary = everything else.
+        primary:   { DEFAULT: '#EA580C', dark: '#C2410C', soft: '#FFF1E7' },
+        secondary: { DEFAULT: '#0F766E', dark: '#0B5A54', soft: '#E8F5F3' },
         orange: {
           primary: '#EA580C',
           light:   '#FFF7ED',

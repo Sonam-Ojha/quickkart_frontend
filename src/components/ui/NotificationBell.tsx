@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Bell, Check, CheckCheck, Trash2, X, ShoppingBag, FileText, User, Info } from 'lucide-react';
 import api from '../../lib/api';
+import { timeAgo } from '../../lib/utils';
 
 interface Notif {
   id: number;
@@ -9,7 +10,6 @@ interface Notif {
   type: 'order' | 'kyc_document' | 'rider' | 'system';
   sourceId: number | null;
   isRead: boolean;
-  icon: string | null;
   created_at: string;
 }
 
@@ -27,18 +27,6 @@ function typeIcon(type: string) {
   if (type === 'kyc_document') return <FileText size={14} className="text-blue-500" />;
   if (type === 'rider')        return <User size={14} className="text-green-500" />;
   return <Info size={14} className="text-gray-400" />;
-}
-
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1)   return 'Just now';
-  if (m < 60)  return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24)  return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  if (d < 7)   return `${d}d ago`;
-  return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
 export default function NotificationBell() {
@@ -125,7 +113,7 @@ export default function NotificationBell() {
       {/* Dropdown */}
       {open && (
         <div role="dialog" aria-label="Notifications"
-             className="absolute right-0 top-11 w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden"
+             className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden"
              style={{ maxHeight: '80vh' }}>
 
           {/* Header */}
@@ -190,7 +178,7 @@ export default function NotificationBell() {
                   className={`flex items-start gap-3 px-4 py-3 border-b border-slate-50 hover:bg-slate-50 transition-colors group ${!n.isRead ? 'bg-orange-50/40' : ''}`}>
                   {/* Icon */}
                   <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${!n.isRead ? 'bg-orange-100' : 'bg-slate-100'}`}>
-                    {n.icon ? <span className="text-sm">{n.icon}</span> : typeIcon(n.type)}
+                    {typeIcon(n.type)}
                   </div>
                   {/* Content */}
                   <div className="flex-1 min-w-0">
@@ -201,7 +189,7 @@ export default function NotificationBell() {
                     <p className="text-[11px] text-slate-400 mt-1">{timeAgo(n.created_at)}</p>
                   </div>
                   {/* Actions */}
-                  <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                  <div className="flex flex-col gap-1 shrink-0">
                     {!n.isRead && (
                       <button onClick={() => markRead(n.id)} title="Mark read"
                         className="w-6 h-6 rounded-lg bg-green-50 hover:bg-green-100 flex items-center justify-center text-green-600 transition-colors">

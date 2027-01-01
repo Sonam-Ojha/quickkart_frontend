@@ -1,20 +1,42 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit2, Trash2, Loader2, AlertCircle, Sparkles, CalendarClock, MapPin } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Edit2, Layers, Loader2, MapPin, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Card } from '../../components/common/Card';
+import { Modal } from '../../components/common/Modal';
+import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorNote } from '../../components/common/ErrorNote';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/button';
+import { Switch } from '../../components/ui/switch';
 import { usePermission } from '../../hooks/usePermission';
-import { themeApi, AppTheme, ThemeStatus, StoreOption, PRESETS } from './api';
+import { themeApi, AppTheme, ThemeStatus, StoreOption, PRESETS, lookImage, presetDates, presetName, presetProducts } from './api';
 
 export const STATUS_META: Record<ThemeStatus, { label: string; cls: string }> = {
-  live:      { label: '● Live now',  cls: 'bg-green-50 text-green-700 border-green-200' },
+  live:      { label: 'Live now',  cls: 'bg-green-50 text-green-700 border-green-200' },
   scheduled: { label: 'Scheduled',   cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   ended:     { label: 'Ended',       cls: 'bg-slate-100 text-slate-500 border-slate-200' },
   off:       { label: 'Off',         cls: 'bg-slate-100 text-slate-500 border-slate-200' },
 };
 
+const ORDER: ThemeStatus[] = ['live', 'scheduled', 'off', 'ended'];
+
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+
+const fmtDay = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+
+/**
+ * Live themes the app puts before this one, the one showing first (same order as
+ * the server's pickTheme). Only between "all areas" themes: one for its own area
+ * always wins there.
+ */
+const aheadOf = (t: AppTheme, themes: AppTheme[]) => {
+  if (t.status !== 'live' || t.storeIds?.length) return [];
+  const start = (x: AppTheme) => new Date(x.startsAt ?? 0).getTime();
+  const order = themes.filter(x => x.status === 'live' && !x.storeIds?.length)
+    .sort((a, b) => b.priority - a.priority || start(b) - start(a));
+  return order.slice(0, Math.max(0, order.findIndex(x => x.id === t.id)));
+};
 
 /** Festival themes: change the app + website look without an app update. */
 export function ThemeListPage() {
@@ -35,9 +57,38 @@ export function ThemeListPage() {
   };
   useEffect(load, []);
 
+  // A theme that was switched on but is not on the app: its dates are not now,
+  // or another one is showing.
+  const [asking, setAsking] = useState<AppTheme | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
+  const ask = (t: AppTheme) => { setStartError(''); setAsking(t); };
+
+  const showNow = async (t: AppTheme) => {
+    if (t.status === 'ended') return navigate(`/themes/${t.id}`);
+    setStarting(true);
+    setStartError('');
+    try {
+      let next = themes;
+      const put = (u: AppTheme) => { next = next.map(x => (x.id === u.id ? u : x)); return u; };
+      let now = t;
+      if (t.status === 'scheduled') now = put(await themeApi.update(t.id, { startsAt: new Date().toISOString() }));
+      for (const x of aheadOf(now, next)) put(await themeApi.toggle(x.id));
+      setThemes(next);
+      setAsking(null);
+    } catch (e: any) {
+      setStartError(e?.response?.data?.message ?? 'Could not show the theme');
+      themeApi.list().then(setThemes).catch(() => {});
+    } finally { setStarting(false); }
+  };
+
   const toggle = async (t: AppTheme) => {
-    try { const u = await themeApi.toggle(t.id); setThemes(ts => ts.map(x => (x.id === u.id ? u : x))); }
-    catch (e: any) { setError(e?.response?.data?.message ?? 'Could not change the theme'); }
+    try {
+      const u = await themeApi.toggle(t.id);
+      const next = themes.map(x => (x.id === u.id ? u : x));
+      setThemes(next);
+      if (u.isActive && (u.status !== 'live' || aheadOf(u, next).length)) ask(u);
+    } catch (e: any) { setError(e?.response?.data?.message ?? 'Could not change the theme'); }
   };
   const remove = async (t: AppTheme) => {
     if (!confirm(`Delete the theme "${t.name}"?`)) return;
@@ -45,95 +96,110 @@ export function ThemeListPage() {
     catch (e: any) { setError(e?.response?.data?.message ?? 'Could not delete'); }
   };
 
+  // Every festival that is not in the list yet, saved switched off with its
+  // dates: turning one on is then a single tap.
+  const missing = PRESETS.filter(p => !themes.some(t => t.config.look === p.config.look && t.name.startsWith(p.name)));
+  const [adding, setAdding] = useState(false);
+  const addAll = async () => {
+    setAdding(true);
+    setError('');
+    try {
+      for (const p of missing) {
+        const products = await presetProducts(p);
+        await themeApi.create({
+          name: presetName(p), isActive: false, ...presetDates(p), storeIds: null, priority: p.priority,
+          config: { ...p.config, section: { ...p.config.section, productIds: products.map(x => x.id) } },
+        });
+      }
+      load();
+    } catch (e: any) {
+      setError(e?.response?.data?.message ?? e?.message ?? 'Could not add every festival');
+      themeApi.list().then(setThemes).catch(() => {});
+    } finally { setAdding(false); }
+  };
+  const sorted = [...themes].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.startsAt ?? '').localeCompare(b.startsAt ?? ''));
+
   const areaLabel = (ids: number[] | null) => {
     if (!ids?.length) return 'All areas';
     const names = ids.map(id => stores.find(s => s.id === id)?.name ?? `Store #${id}`);
     return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
   };
 
-  const live = themes.find(t => t.status === 'live' && !t.storeIds?.length);
-
   return (
     <div>
       <PageHeader
         title="Festival Themes"
-        subtitle="Change how the app and website look for Diwali, Holi, New Year… — no app update needed"
-        breadcrumbs={[{ label: 'Home' }, { label: 'Themes' }]}
-        action={canEdit && <Button size="sm" onClick={() => navigate('/themes/new')}><Plus size={14} /> New theme</Button>}
+        action={canEdit && (
+          <>
+            {!loading && missing.length > 0 && (
+              <Button size="sm" variant="outline" onClick={addAll} disabled={adding}>
+                {adding ? <Loader2 size={14} className="animate-spin" /> : <CalendarPlus size={14} />} Add all festivals ({missing.length})
+              </Button>
+            )}
+            <Button size="sm" onClick={() => navigate('/themes/new')}><Plus size={14} /> New theme</Button>
+          </>
+        )}
       />
 
-      {error && <div className="flex items-center gap-2 p-3 mb-4 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600"><AlertCircle size={15} />{error}</div>}
-
-      <div className={`rounded-2xl border p-4 mb-5 flex items-center gap-3 ${live ? 'bg-green-50 border-green-200' : 'bg-white border-slate-200'}`}>
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${live ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-500'}`}><Sparkles size={18} /></div>
-        <div className="text-sm">
-          {live
-            ? <><b className="text-slate-900">{live.name}</b> is live for everyone right now{live.endsAt ? ` — until ${fmtDate(live.endsAt)}` : ''}.</>
-            : <span className="text-slate-600">No festival theme is live for all areas — customers see the normal orange design.</span>}
-        </div>
-      </div>
+      {error && <ErrorNote className="mb-4" onRetry={load}>{error}</ErrorNote>}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-slate-400"><Loader2 size={20} className="animate-spin mr-2" /> Loading…</div>
+        <div className="flex items-center justify-center py-16 text-slate-500"><Loader2 size={20} className="mr-2 animate-spin" /> Loading…</div>
       ) : themes.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
-          <Sparkles size={32} className="mx-auto text-orange-300 mb-2" />
-          <p className="font-semibold text-slate-800">No themes yet</p>
-          <p className="text-sm text-slate-500 mb-4">Start from a festival — you can change everything after.</p>
-          {canEdit && (
-            <div className="flex flex-wrap justify-center gap-2">
-              {PRESETS.map(p => (
-                <button key={p.key} onClick={() => navigate(`/themes/new?preset=${p.key}`)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:border-[#EA580C] hover:bg-orange-50">
-                  {p.emoji} {p.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <Card title="Themes" icon={Sparkles}><EmptyState icon={Sparkles} text="No themes yet" /></Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-          {themes.map(t => {
-            const st = STATUS_META[t.status];
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {sorted.map(t => {
+            const behind = aheadOf(t, themes)[0];
+            const st = behind ? { label: 'Waiting', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+              : t.status === 'scheduled' ? { ...STATUS_META.scheduled, label: `Starts ${fmtDay(t.startsAt)}` }
+              : STATUS_META[t.status];
+            const picture = t.config.look ? lookImage(t.config.look) : t.config.headerImage;
             return (
-              <div key={t.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
-                {/* Mini header preview */}
-                <div className="h-24 relative overflow-hidden" style={{ background: t.config.headerColor }}>
-                  {t.config.headerImage && <img src={t.config.headerImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-70" />}
-                  {t.config.decorationImage && <img src={t.config.decorationImage} alt="" className="absolute top-0 inset-x-0 w-full h-12 object-cover object-top" />}
-                  <div className={`absolute bottom-2 left-3 right-3 text-sm font-bold truncate ${t.config.headerTextColor === 'dark' ? 'text-slate-900' : 'text-white'}`}>
-                    {t.config.greeting ?? t.name}
-                  </div>
+              <Card key={t.id} title={t.name} icon={Sparkles} flush
+                action={<span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>}>
+                <div className="h-44" style={{ background: t.config.headerColor }}>
+                  {picture && <img src={picture} alt="" className="h-full w-full object-cover object-bottom" />}
                 </div>
-                <div className="p-4 flex-1 flex flex-col gap-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-bold text-slate-900">{t.name}</h3>
-                    <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
+                <div className="card-body space-y-2">
+                  <div className="flex items-center gap-1.5 text-sm text-slate-600">
+                    <CalendarClock size={14} className="shrink-0" />
+                    {t.startsAt || t.endsAt ? `${fmtDate(t.startsAt) ?? 'Now'} – ${fmtDate(t.endsAt) ?? 'no end'}` : 'No dates'}
                   </div>
-                  <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <CalendarClock size={13} />
-                    {t.startsAt || t.endsAt ? `${fmtDate(t.startsAt) ?? 'Now'} → ${fmtDate(t.endsAt) ?? 'no end'}` : 'No dates — runs while switched on'}
-                  </div>
-                  <div className="text-xs text-slate-500 flex items-center gap-1.5"><MapPin size={13} />{areaLabel(t.storeIds)}</div>
-                  <div className="mt-auto pt-3 flex items-center gap-2">
-                    {canEdit && (
-                      <button onClick={() => toggle(t)} role="switch" aria-checked={t.isActive}
-                        className="flex items-center gap-2 text-xs font-semibold text-slate-600 mr-auto">
-                        <span className={`relative inline-block w-10 h-6 rounded-full shrink-0 transition-colors ${t.isActive ? 'bg-green-600' : 'bg-slate-300'}`}>
-                          <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${t.isActive ? 'translate-x-4' : ''}`} />
-                        </span>
-                        {t.isActive ? 'On' : 'Off'}
-                      </button>
-                    )}
-                    {canEdit && <Button size="sm" variant="outline" onClick={() => navigate(`/themes/${t.id}`)}><Edit2 size={13} /> Edit</Button>}
-                    {canEdit && <Button size="icon" variant="ghost" className="text-red-500 hover:bg-red-50" onClick={() => remove(t)}><Trash2 size={14} /></Button>}
-                  </div>
+                  <div className="flex items-center gap-1.5 text-sm text-slate-600"><MapPin size={14} className="shrink-0" />{areaLabel(t.storeIds)}</div>
+                  {behind && <div className="flex items-center gap-1.5 text-sm font-medium text-amber-800"><Layers size={14} className="shrink-0" />{behind.name} is showing</div>}
+                  {canEdit && (
+                    <div className="flex items-center gap-2 pt-2">
+                      <Switch checked={t.isActive} onChange={() => toggle(t)} className="mr-auto">{t.isActive ? 'On' : 'Off'}</Switch>
+                      {(t.status === 'scheduled' || behind) && <Button size="sm" onClick={() => ask(t)}><Play size={13} /> Show now</Button>}
+                      <Button size="sm" variant="outline" onClick={() => navigate(`/themes/${t.id}`)}><Edit2 size={13} /> Edit</Button>
+                      <Button size="icon" variant="ghost" aria-label={`Delete ${t.name}`} className="text-red-600 hover:bg-red-50" onClick={() => remove(t)}><Trash2 size={14} /></Button>
+                    </div>
+                  )}
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>
       )}
+
+      {asking && (() => {
+        // Who would still be ahead once this one starts.
+        const started: AppTheme = { ...asking, status: 'live', startsAt: asking.status === 'scheduled' ? new Date().toISOString() : asking.startsAt };
+        const ahead = aheadOf(started, themes.map(x => (x.id === asking.id ? started : x)));
+        return (
+          <Modal title={asking.name} onClose={() => setAsking(null)} onSubmit={() => showNow(asking)} saving={starting} error={startError}
+            submitLabel={asking.status === 'ended' ? 'Change dates' : 'Show now'}
+            closeLabel={asking.status === 'scheduled' ? `Wait till ${fmtDay(asking.startsAt)}` : 'Close'}>
+            <p className="text-sm text-slate-700">
+              {asking.status === 'ended' ? `It ended on ${fmtDay(asking.endsAt)}, so the app will not show it.`
+                : asking.status === 'scheduled' ? `The app will show it from ${fmtDay(asking.startsAt)}.`
+                : 'It is not on the app yet.'}
+            </p>
+            {asking.status !== 'ended' && ahead.length > 0 && <p className="text-sm text-slate-700">Show now will switch off {ahead.map(x => x.name).join(', ')}.</p>}
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

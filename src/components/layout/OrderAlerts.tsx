@@ -104,7 +104,7 @@ export function OrderAlerts() {
 
       {/* New order cards */}
       {pending.length > 0 && (
-        <div className="fixed top-16 right-3 sm:right-4 z-50 w-[340px] max-w-[calc(100vw-1.5rem)] space-y-2">
+        <div data-order-alerts className="pointer-events-auto fixed top-16 right-3 sm:right-4 z-[60] w-[340px] max-w-[calc(100vw-1.5rem)] space-y-2">
           {pending.map(a => (
             <div key={a.id} className="bg-white rounded-2xl border-2 border-[#EA580C] shadow-xl p-3.5">
               <div className="flex items-start gap-3">
